@@ -157,7 +157,6 @@ function estimateBoxSize(box: TextBox): { w: number; h: number } {
   }
 }
 function measureBoxSize(box: CanvasBox): { w: number; h: number } {
-  if (!isImageBox(box)) return estimateBoxSize(box)
   const el =
     typeof document === "undefined"
       ? null
@@ -165,6 +164,7 @@ function measureBoxSize(box: CanvasBox): { w: number; h: number } {
   if (el && el.offsetWidth > 0 && el.offsetHeight > 0) {
     return { w: el.offsetWidth, h: el.offsetHeight }
   }
+  if (!isImageBox(box)) return estimateBoxSize(box)
   const w = getImageRenderedWidth(box)
   const h =
     box.height && box.width > 0 ? (box.height / box.width) * w : w * (9 / 16)

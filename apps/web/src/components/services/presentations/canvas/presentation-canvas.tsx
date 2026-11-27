@@ -1282,6 +1282,7 @@ function FreeFormTextBox({
     <div
       onMouseDown={onMouseDown}
       onDoubleClick={onDoubleClick}
+      data-box-id={box.id}
       style={{
         left: box.x,
         top: box.y,
