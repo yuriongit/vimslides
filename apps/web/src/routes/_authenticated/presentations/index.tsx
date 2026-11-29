@@ -112,7 +112,12 @@ function Presentations() {
             presentations={presentationsQuery.data ?? []}
             orderBy={orderBy}
             onOrderChange={setOrderBy}
-            syncFn={() => presentationsQuery.refetch({ throwOnError: true })}
+            syncFn={async () => {
+              const { data } = await presentationsQuery.refetch({
+                throwOnError: true,
+              })
+              return data ?? []
+            }}
             createFn={presentationCreateMutation.mutateAsync}
             deleteFn={presentationDeleteMutation.mutateAsync}
             updateFn={presentationUpdateMutation.mutateAsync}

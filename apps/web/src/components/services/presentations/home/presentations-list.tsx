@@ -63,14 +63,32 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { toast } from "@/components/ui/toast"
-import { usePresentationDirty } from "@/hooks/use-dirty-presentations"
+import {
+  usePresentationConflict,
+  usePresentationDirty,
+} from "@/hooks/use-dirty-presentations"
 import { usePresentationsLayout } from "@/hooks/use-presentations-layout"
+import { reconcileLocalPresentations } from "@/lib/presentation-sync"
 import { errorMessage } from "@/utils/error-messages"
 import { formatDate } from "@/utils/format-date"
 
-/** Per-item dirty indicator: local edits differ from last synced cloud state. */
-function PresentationDirtyBadge({ id }: { id: string }) {
+/**
+ * Per-item sync status: "conflict" when a dirty local copy's cloud copy also
+ * changed since its last sync, "dirty" for plain unsaved local edits.
+ */
+function PresentationStatusBadge({ id }: { id: string }) {
+  const conflict = usePresentationConflict(id)
   const dirty = usePresentationDirty(id)
+  if (conflict) {
+    return (
+      <Badge
+        variant="outline"
+        className="border-destructive/30 bg-destructive/10 text-destructive"
+      >
+        conflict
+      </Badge>
+    )
+  }
   if (!dirty) return null
   return (
     <Badge
@@ -96,7 +114,7 @@ export function PresentationsList({
   orderBy: PresentationOrderBy
   onOrderChange: (order: PresentationOrderBy) => void
   createFn: UseMutateAsyncFunction<PresentationId, Error, PresentationInsert>
-  syncFn: () => Promise<unknown>
+  syncFn: () => Promise<Presentation[]>
   deleteFn: UseMutateAsyncFunction<void, Error, PresentationId>
   updateFn: UseMutateAsyncFunction<Ok, Error, PresentationUpdate>
 }) {
@@ -132,14 +150,33 @@ export function PresentationsList({
     })
   }
   function syncPresentations() {
-    toast.promise(syncFn(), {
-      loading: "Syncing presentations",
-      error: (err) => ({
-        title: "Failed to sync presentations",
-        description: errorMessage(err),
-      }),
-      success: "Presentations synced",
-    })
+    toast.promise(
+      syncFn().then((presentations) =>
+        reconcileLocalPresentations(presentations),
+      ),
+      {
+        loading: "Syncing presentations",
+        error: (err) => ({
+          title: "Failed to sync presentations",
+          description: errorMessage(err),
+        }),
+        success: (summary) => {
+          const notes: string[] = []
+          if (summary.skipped > 0) {
+            notes.push(`${summary.skipped} skipped (unsaved changes)`)
+          }
+          if (summary.conflicts > 0) {
+            notes.push(
+              `${summary.conflicts} conflict${summary.conflicts === 1 ? "" : "s"}`,
+            )
+          }
+          return {
+            title: "Presentations synced",
+            description: notes.length > 0 ? notes.join(" · ") : undefined,
+          }
+        },
+      },
+    )
   }
   // Single handler shared by the order button and the `:order` command.
   function handleOrderKey(key: string) {
@@ -302,7 +339,7 @@ export function PresentationsList({
                     <ItemContent className="pt-4">
                       <ItemTitle className="flex">
                         <span className="truncate">{p.title}</span>
-                        <PresentationDirtyBadge id={p.public_id} />
+                        <PresentationStatusBadge id={p.public_id} />
                       </ItemTitle>
                       <ItemDescription>
                         {p.description ?? "N/A"}
@@ -333,7 +370,7 @@ export function PresentationsList({
                     <ItemContent className="min-w-0 flex-1">
                       <ItemTitle className="flex truncate">
                         <span className="truncate">{p.title}</span>
-                        <PresentationDirtyBadge id={p.public_id} />
+                        <PresentationStatusBadge id={p.public_id} />
                       </ItemTitle>
                       <ItemDescription className="truncate">
                         {p.description ?? "N/A"}

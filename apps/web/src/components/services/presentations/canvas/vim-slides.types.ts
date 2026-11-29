@@ -72,4 +72,6 @@ export interface PresentationDraft {
   title: string
   slides: Slide[]
   updatedAt: number
+  /** Cloud `last_modified` the draft was last in sync with. */
+  lastModified?: string | null
 }

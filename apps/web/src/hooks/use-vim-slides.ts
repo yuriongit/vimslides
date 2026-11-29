@@ -8,13 +8,20 @@ import {
   isImageBox,
   isTextBox,
   normalizeSlides,
-  type PresentationDraft,
   type Slide,
   type TextAlign,
   type TextBox,
   type VimMode,
 } from "@/components/services/presentations/canvas/vim-slides.types"
-import { setPresentationDirty } from "@/hooks/use-dirty-presentations"
+import {
+  setPresentationConflict,
+  setPresentationDirty,
+} from "@/hooks/use-dirty-presentations"
+import {
+  readPresentationDraft,
+  removePresentationDraft,
+  writePresentationDraft,
+} from "@/lib/presentation-draft"
 export const LOGICAL_WIDTH = 960
 export const LOGICAL_HEIGHT = 540
 const SMALL_STEP = 8
@@ -689,24 +696,16 @@ export function useVimSlides({
   onCloudWrite,
   onExitToDashboard,
 }: UseVimSlidesOptions) {
-  const draftStorageKey = `vimslides:draft:${presentationId}`
   const draftLoadedRef = useRef(false)
   // Cloud `last_modified` at the moment local last synced (loaded/saved) with
   // cloud. Cloud is authoritative: writes that base on anything else are stale
   // and must not silently overwrite cloud.
   const syncedLastModifiedRef = useRef<string | null>(cloudLastModified ?? null)
   const [slides, setSlidesState] = useState<Slide[]>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const raw = window.localStorage.getItem(draftStorageKey)
-        if (raw) {
-          const parsed = JSON.parse(raw) as PresentationDraft
-          if (Array.isArray(parsed.slides) && parsed.slides.length > 0) {
-            draftLoadedRef.current = true
-            return normalizeSlides(parsed.slides)
-          }
-        }
-      } catch {}
+    const draft = readPresentationDraft(presentationId)
+    if (draft) {
+      draftLoadedRef.current = true
+      return normalizeSlides(draft.slides)
     }
     return normalizeSlides(
       cloudSlides && cloudSlides.length > 0
@@ -777,17 +776,17 @@ export function useVimSlides({
     lastSavedSnapshot,
     setSlides,
   ])
+  // Persist the local copy, including the cloud sync point it is based on.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: lastSavedSnapshot is an intentional trigger — a save that keeps slides identical must still refresh the draft's cloud sync point
   useEffect(() => {
-    try {
-      const draft: PresentationDraft = {
-        id: presentationId,
-        title: initialTitle,
-        slides,
-        updatedAt: Date.now(),
-      }
-      window.localStorage.setItem(draftStorageKey, JSON.stringify(draft))
-    } catch {}
-  }, [draftStorageKey, initialTitle, presentationId, slides])
+    writePresentationDraft({
+      id: presentationId,
+      title: initialTitle,
+      slides,
+      updatedAt: Date.now(),
+      lastModified: syncedLastModifiedRef.current,
+    })
+  }, [initialTitle, presentationId, slides, lastSavedSnapshot])
   // Report per-presentation dirty state (local differs from last synced cloud
   // state) to the shared registry consumed by the presentations list.
   useEffect(() => {
@@ -1546,12 +1545,11 @@ export function useVimSlides({
             break
           }
           case "q!": {
-            try {
-              window.localStorage.removeItem(draftStorageKey)
-            } catch {}
+            removePresentationDraft(presentationId)
             // Local changes were discarded; the presentation is no longer
             // dirty relative to cloud.
             setPresentationDirty(presentationId, false)
+            setPresentationConflict(presentationId, false)
             onExitToDashboard?.()
             break
           }
@@ -1803,7 +1801,6 @@ export function useVimSlides({
       changeBoxStackOrder,
       commitSlides,
       deleteSlide,
-      draftStorageKey,
       duplicateSlide,
       goToSlide,
       hasUnsavedChanges,
