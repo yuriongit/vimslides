@@ -12,7 +12,7 @@ import {
 
 export function HomeNavbar() {
   return (
-    <nav className="flex w-full items-center justify-between bg-sidebar top-0 sticky px-6 py-3 z-30">
+    <nav className="flex w-full items-center border-b justify-between bg-sidebar top-0 sticky px-6 py-3 z-30">
       <NavigationMenu className={"z-10"}>
         <NavigationMenuList className="flex gap-2 pr-0.5">
           <NavigationMenuItem>
@@ -33,8 +33,12 @@ export function HomeNavbar() {
         <NavigationMenuList>
           <NavigationMenuItem>
             <NavigationMenuLink
-              className={buttonVariants({ variant: "ghost", size: "sm" })}
-              render={<Link to="/" />}
+              render={
+                <Link
+                  to="/"
+                  className={buttonVariants({ variant: "ghost", size: "sm" })}
+                />
+              }
             >
               Home
             </NavigationMenuLink>
@@ -42,8 +46,12 @@ export function HomeNavbar() {
 
           <NavigationMenuItem>
             <NavigationMenuLink
-              className={buttonVariants({ variant: "ghost", size: "sm" })}
-              render={<Link to="/docs" />}
+              render={
+                <Link
+                  to="/docs"
+                  className={buttonVariants({ variant: "ghost", size: "sm" })}
+                />
+              }
             >
               Docs
             </NavigationMenuLink>
@@ -60,7 +68,7 @@ export function HomeNavbar() {
       </Link>
 
       <NavigationMenu className={"z-10"}>
-        <NavigationMenuList className={"flex gap-1 "}>
+        <NavigationMenuList className={"flex gap-1"}>
           <NavigationMenuItem>
             <NavigationMenuLink
               render={

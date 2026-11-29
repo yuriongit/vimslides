@@ -1,17 +1,18 @@
-@import url("https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,100..900;1,100..900&family=Geist+Mono:ital,wght@0,100..900;1,100..900&family=Redaction+50:ital,wght@0,400;0,700;1,400&family=Rubik:ital,wght@0,300..900;1,300..900&display=swap");
-
+@import url("https://fonts.googleapis.com/css2?family=Geist+Mono:ital,wght@0,100..900;1,100..900&family=Redaction+50:ital,wght@0,400;0,700;1,400&display=swap");
 @import "tailwindcss";
 @import "shadcn/tailwind.css";
 @import "tw-animate-css";
 @import "@fontsource-variable/geist";
-
 @custom-variant dark (&:is(.dark *));
-
 @theme inline {
-  --font-special: "Redaction 50";
+  --text-xxs: 11.5px;
+  --text-xs: 13px;
+  --text-sm: 15px;
+  --text-base: 17px;
+  --font-special: "Redaction 50", serif;
   --font-heading: var(--font-sans);
   --font-sans: "Geist Variable", sans-serif;
-  --font-mono: "Geist Mono";
+  --font-mono: "Geist Mono", monospace;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -20,6 +21,13 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
+  --color-chart-11: var(--chart-11);
+  --color-chart-10: var(--chart-10);
+  --color-chart-9: var(--chart-9);
+  --color-chart-8: var(--chart-8);
+  --color-chart-7: var(--chart-7);
+  --color-chart-6: var(--chart-6);
+  --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
   --color-chart-2: var(--chart-2);
@@ -50,33 +58,38 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
 }
-
-/* Catppuccin Latte */
 :root {
-  --background: #eff1f5; /* base */
-  --foreground: #4c4f69; /* text */
-  --card: #e6e9ef; /* mantle */
+  --background: #eff1f5;
+  --foreground: #4c4f69;
+  --card: #e6e9ef;
   --card-foreground: #4c4f69;
   --popover: #e6e9ef;
   --popover-foreground: #4c4f69;
-  --primary: #8839ef; /* mauve */
+  --primary: #8839ef;
   --primary-foreground: #eff1f5;
-  --secondary: #ccd0da; /* surface0 */
+  --secondary: #ccd0da;
   --secondary-foreground: #4c4f69;
   --muted: #ccd0da;
-  --muted-foreground: #6c6f85; /* subtext0 */
-  --accent: #bcc0cc; /* surface1 */
+  --muted-foreground: #6c6f85;
+  --accent: #bcc0cc;
   --accent-foreground: #4c4f69;
-  --destructive: #d20f39; /* red */
+  --destructive: #d20f39;
   --border: #bcc0cc;
   --input: #bcc0cc;
   --ring: #8839ef;
-  --chart-1: #8839ef; /* mauve */
-  --chart-2: #1e66f5; /* blue */
-  --chart-3: #40a02b; /* green */
-  --chart-4: #ea76cb; /* pink */
+  --chart-1: #8839ef;
+  --chart-2: #1e66f5;
+  --chart-3: #40a02b;
+  --chart-4: #ea76cb;
+  --chart-5: #fe640b;
+  --chart-6: #e64553;
+  --chart-7: #df8e1d;
+  --chart-8: #179299;
+  --chart-9: #04a5e5;
+  --chart-10: #209fb5;
+  --chart-11: #7287fd;
   --radius: 0.45rem;
-  --sidebar: #e6e9ef; /* mantle */
+  --sidebar: #e6e9ef;
   --sidebar-foreground: #4c4f69;
   --sidebar-primary: #8839ef;
   --sidebar-primary-foreground: #eff1f5;
@@ -85,31 +98,36 @@
   --sidebar-border: #bcc0cc;
   --sidebar-ring: #8839ef;
 }
-
-/* Catppuccin Mocha */
 .dark {
-  --background: #1e1e2e; /* base */
-  --foreground: #cdd6f4; /* text */
-  --card: #181825; /* mantle */
+  --background: #1e1e2e;
+  --foreground: #cdd6f4;
+  --card: #181825;
   --card-foreground: #cdd6f4;
   --popover: #181825;
   --popover-foreground: #cdd6f4;
-  --primary: #cba6f7; /* mauve */
-  --primary-foreground: #11111b; /* crust */
-  --secondary: #313244; /* surface0 */
+  --primary: #cba6f7;
+  --primary-foreground: #11111b;
+  --secondary: #313244;
   --secondary-foreground: #cdd6f4;
   --muted: #313244;
-  --muted-foreground: #a6adc8; /* subtext0 */
-  --accent: #45475a; /* surface1 */
+  --muted-foreground: #a6adc8;
+  --accent: #45475a;
   --accent-foreground: #cdd6f4;
-  --destructive: #f38ba8; /* red */
+  --destructive: #f38ba8;
   --border: #45475a;
   --input: #45475a;
   --ring: #cba6f7;
-  --chart-1: #cba6f7; /* mauve */
-  --chart-2: #89b4fa; /* blue */
-  --chart-3: #a6e3a1; /* green */
-  --chart-4: #f5c2e7; /* pink */
+  --chart-1: #cba6f7;
+  --chart-2: #89b4fa;
+  --chart-3: #a6e3a1;
+  --chart-4: #f5c2e7;
+  --chart-5: #fab387;
+  --chart-6: #eba0ac;
+  --chart-7: #f9e2af;
+  --chart-8: #94e2d5;
+  --chart-9: #89dceb;
+  --chart-10: #74c7ec;
+  --chart-11: #b4befe;
   --sidebar: #181825;
   --sidebar-foreground: #cdd6f4;
   --sidebar-primary: #cba6f7;
@@ -119,7 +137,6 @@
   --sidebar-border: #45475a;
   --sidebar-ring: #cba6f7;
 }
-
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -127,8 +144,8 @@
   body {
     @apply bg-background text-foreground;
   }
-  button:not(:disabled),
-  [role="button"]:not(:disabled) {
+  [role="button"]:not(:disabled),
+  button:not(:disabled) {
     cursor: pointer;
   }
   html {

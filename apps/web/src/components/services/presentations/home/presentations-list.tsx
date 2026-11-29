@@ -172,7 +172,7 @@ export function PresentationsList({
         onSubmit={updatePresentation}
       />
       {presentations.length >= 1 ? (
-        <main className="rounded-sm bg-sidebar p-8 flex flex-col gap-5 xl:h-[53em] min-h-full xl:max-w-7xl w-full">
+        <main className="rounded-2xl bg-card p-8 border flex flex-col gap-5 xl:h-[53em] min-h-full xl:max-w-7xl w-full">
           <div className="flex justify-between min-w-full items-center">
             <div className={`flex items-center gap-2.5`}>
               <SidebarTrigger />
@@ -206,7 +206,7 @@ export function PresentationsList({
                 >
                   <ArrowUpDownIcon />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
+                <DropdownMenuContent align="end" className={"w-40"}>
                   <DropdownMenuGroup>
                     <DropdownMenuLabel>Order by</DropdownMenuLabel>
                     <DropdownMenuRadioGroup
@@ -229,10 +229,10 @@ export function PresentationsList({
                       onValueChange={handleOrderDirection}
                     >
                       <DropdownMenuRadioItem value="asc">
-                        Ascending
+                        Least Recent
                       </DropdownMenuRadioItem>
                       <DropdownMenuRadioItem value="desc">
-                        Descending
+                        Most Recent
                       </DropdownMenuRadioItem>
                     </DropdownMenuRadioGroup>
                   </DropdownMenuGroup>
@@ -323,8 +323,6 @@ export function PresentationsList({
                           ? `Modified: ${formatDate(p.last_modified)}`
                           : "N/A"}
                       </span>
-                      {/*<Separator orientation="vertical" className="h-4" />*/}
-                      {/*<span className="font-mono">{p.}</span>*/}
                     </div>
                   </Link>
                   <ItemActions>

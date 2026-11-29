@@ -57,7 +57,7 @@ function Hero({
           <div className="mt-8 flex flex-wrap gap-1">
             <Link
               to={primaryAction.to}
-              className={buttonVariants({ size: "sm" })}
+              className={buttonVariants({ size: "default" })}
             >
               {primaryAction.label}
             </Link>
@@ -65,7 +65,10 @@ function Hero({
               target="_blank"
               rel="noopener"
               href={secondaryAction.to}
-              className={buttonVariants({ variant: "outline", size: "sm" })}
+              className={buttonVariants({
+                variant: "outline",
+                size: "default",
+              })}
             >
               {secondaryAction.label}
             </a>

@@ -64,21 +64,21 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
             type: "cards",
             items: [
               {
-                title: "Getting Started",
+                title: "1. Getting Started",
                 description:
                   "Understand BASE vs TEXT scopes, Vim modes, local auto-drafting, and cloud persistence.",
                 to: "/docs/getting-started",
                 badge: "Core Concepts",
               },
               {
-                title: "Ex Commands",
+                title: "2. Ex Commands",
                 description:
                   "Complete reference for :w, styling, slide management, search, and regex substitution.",
                 to: "/docs/ex-commands",
                 badge: "Command Line",
               },
               {
-                title: "Keybindings",
+                title: "3. Keybindings",
                 description:
                   "Every motion, operator, text object, alignment shortcut, and presenter binding.",
                 to: "/docs/keybindings",
@@ -278,7 +278,7 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               [
                 ":bg",
                 "[css-color]",
-                "Set slide background via CSS.supports, or omit to reset to default",
+                "Set slide background via CSS. supports, or omit to reset to default",
               ],
               [
                 ":front / :back",

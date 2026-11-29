@@ -1,4 +1,6 @@
-import { Pencil, Trash } from "lucide-react"
+import { TrashIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { Pencil } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -30,14 +32,8 @@ export function PresentationActionsDropdown({
             <Pencil /> Edit metadata
           </DropdownMenuItem>
         </DropdownMenuGroup>
-        <DropdownMenuItem
-          onClick={onDelete}
-          className={buttonVariants({
-            variant: "destructive",
-            className: "w-full justify-start",
-          })}
-        >
-          <Trash /> Delete
+        <DropdownMenuItem variant="destructive" onClick={onDelete}>
+          <HugeiconsIcon icon={TrashIcon} strokeWidth={2} /> Delete
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

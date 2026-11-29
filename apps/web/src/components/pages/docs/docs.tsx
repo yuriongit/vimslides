@@ -86,7 +86,7 @@ function FilterableTable({
               {headers.map((h) => (
                 <TableHead
                   key={h}
-                  className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                  className="text-sm font-medium text-accent-foreground"
                 >
                   {h}
                 </TableHead>
@@ -120,7 +120,7 @@ function FilterableTable({
                       {ci === 0 ? (
                         <Badge
                           variant="secondary"
-                          className="font-mono text-[11px] font-medium"
+                          className="font-mono text-xs font-medium"
                         >
                           {cell}
                         </Badge>
@@ -178,11 +178,11 @@ function BlockRenderer({ blocks }: { blocks: DocBlock[] }) {
                     <Card className="h-full transition-colors group-hover:border-primary/60 group-hover:bg-muted/40">
                       <CardHeader>
                         <div className="flex items-center justify-between gap-2">
-                          <CardTitle className="text-base group-hover:text-primary">
+                          <CardTitle className="text-sm group-hover:text-primary">
                             {item.title}
                           </CardTitle>
                           {item.badge && (
-                            <Badge variant="outline" className="text-[11px]">
+                            <Badge variant="outline" className="text-xxs">
                               {item.badge}
                             </Badge>
                           )}
@@ -244,7 +244,7 @@ function BlockRenderer({ blocks }: { blocks: DocBlock[] }) {
               >
                 {block.items.map((step, si) => (
                   <div key={si} className="relative space-y-1.5">
-                    <span className="absolute -left-8.25 top-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-border bg-background font-mono text-[10px] font-semibold text-foreground">
+                    <span className="absolute -left-8.25 top-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-border bg-background font-mono text-xs font-semibold text-foreground">
                       {si + 1}
                     </span>
                     <div className="flex flex-wrap items-center gap-2">
@@ -254,7 +254,7 @@ function BlockRenderer({ blocks }: { blocks: DocBlock[] }) {
                       {step.keys?.map((k) => (
                         <kbd
                           key={k}
-                          className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground"
+                          className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-xs font-semibold text-foreground"
                         >
                           {k}
                         </kbd>
@@ -301,7 +301,7 @@ export function DocsView({ slug }: { slug?: string }) {
   }, [checkScroll])
   return (
     <div className="mx-auto min-h-full overflow-hidden overflow-y-auto flex w-full max-w-5xl justify-center gap-10 py-8">
-      <article className="min-w-0 min-h-full max-w-3xl flex-1 space-y-8">
+      <article className="min-w-0 min-h-full max-w-6xl flex-1 space-y-8">
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -323,7 +323,7 @@ export function DocsView({ slug }: { slug?: string }) {
         </Breadcrumb>
         <header className="space-y-3">
           {page.badge && (
-            <Badge variant="secondary" className="font-mono text-xs">
+            <Badge variant="secondary" className="text-sm">
               {page.badge}
             </Badge>
           )}
@@ -338,7 +338,7 @@ export function DocsView({ slug }: { slug?: string }) {
         <div
           ref={scrollRef}
           onScroll={checkScroll}
-          className="space-y-10 scrollbar-none overflow-hidden overflow-y-auto max-h-[55vh]"
+          className="space-y-10 scrollbar-none overflow-hidden overflow-y-auto px-2 max-h-[58svh]"
         >
           {page.sections.map((sec) => (
             <section
@@ -353,7 +353,7 @@ export function DocsView({ slug }: { slug?: string }) {
             </section>
           ))}
         </div>
-        <div className="flex min-h-7 items-center justify-center">
+        <div className="flex min-h-10 items-center justify-center">
           <AnimatePresence>
             {hasMoreBelow && (
               <motion.button
@@ -390,15 +390,13 @@ export function DocsView({ slug }: { slug?: string }) {
       <aside className="hidden w-40 shrink-0 xl:block">
         <div className="sticky top-40 flex h-full flex-col justify-between">
           <div className="space-y-2.5">
-            <p className="text-xs font-semibold text-foreground">
-              On This Page
-            </p>
+            <p className="text-xs font-medium text-foreground">On This Page</p>
             <nav className="flex flex-col space-y-1.5 border-l border-border pl-3">
               {page.sections.map((sec) => (
                 <a
                   key={sec.id}
                   href={`#${sec.id}`}
-                  className="text-[13px] text-muted-foreground transition-colors hover:text-primary"
+                  className="text-xs text-muted-foreground transition-colors hover:text-primary"
                 >
                   {sec.title}
                 </a>
