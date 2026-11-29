@@ -14,14 +14,11 @@ import {
   type VimMode,
 } from "@/components/services/presentations/canvas/vim-slides.types"
 import {
-  setPresentationConflict,
+  clearPresentationConflict,
+  clearPresentationDirty,
   setPresentationDirty,
 } from "@/hooks/use-dirty-presentations"
-import {
-  readPresentationDraft,
-  removePresentationDraft,
-  writePresentationDraft,
-} from "@/lib/presentation-draft"
+import { downloadPresentationSlides } from "@/lib/presentation-export"
 export const LOGICAL_WIDTH = 960
 export const LOGICAL_HEIGHT = 540
 const SMALL_STEP = 8
@@ -696,23 +693,17 @@ export function useVimSlides({
   onCloudWrite,
   onExitToDashboard,
 }: UseVimSlidesOptions) {
-  const draftLoadedRef = useRef(false)
   // Cloud `last_modified` at the moment local last synced (loaded/saved) with
   // cloud. Cloud is authoritative: writes that base on anything else are stale
   // and must not silently overwrite cloud.
   const syncedLastModifiedRef = useRef<string | null>(cloudLastModified ?? null)
-  const [slides, setSlidesState] = useState<Slide[]>(() => {
-    const draft = readPresentationDraft(presentationId)
-    if (draft) {
-      draftLoadedRef.current = true
-      return normalizeSlides(draft.slides)
-    }
-    return normalizeSlides(
+  const [slides, setSlidesState] = useState<Slide[]>(() =>
+    normalizeSlides(
       cloudSlides && cloudSlides.length > 0
         ? cloudSlides
         : [createEmptySlide()],
-    )
-  })
+    ),
+  )
   const normalizedCloudSlides = useMemo(
     () => (cloudSlides ? normalizeSlides(cloudSlides) : null),
     [cloudSlides],
@@ -776,21 +767,17 @@ export function useVimSlides({
     lastSavedSnapshot,
     setSlides,
   ])
-  // Persist the local copy, including the cloud sync point it is based on.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: lastSavedSnapshot is an intentional trigger — a save that keeps slides identical must still refresh the draft's cloud sync point
+  // Report per-presentation dirty state (local differs from last synced cloud
+  // state) to the shared registry consumed by the presentations list. Local
+  // copies live only in memory: leaving the editor drops them.
   useEffect(() => {
-    writePresentationDraft({
-      id: presentationId,
-      title: initialTitle,
-      slides,
-      updatedAt: Date.now(),
+    setPresentationDirty(presentationId, hasUnsavedChanges, {
       lastModified: syncedLastModifiedRef.current,
     })
-  }, [initialTitle, presentationId, slides, lastSavedSnapshot])
-  // Report per-presentation dirty state (local differs from last synced cloud
-  // state) to the shared registry consumed by the presentations list.
-  useEffect(() => {
-    setPresentationDirty(presentationId, hasUnsavedChanges)
+    return () => {
+      clearPresentationDirty(presentationId)
+      clearPresentationConflict(presentationId)
+    }
   }, [hasUnsavedChanges, presentationId])
   // Ref mirror of dirty state for synchronous checks (navigation guards must
   // not see a stale value right after a save in the same tick).
@@ -912,9 +899,8 @@ export function useVimSlides({
     [applyCloudState, onCloudWrite, showStatus],
   )
   const discardLocalChanges = useCallback(() => {
-    removePresentationDraft(presentationId)
-    setPresentationDirty(presentationId, false)
-    setPresentationConflict(presentationId, false)
+    clearPresentationDirty(presentationId)
+    clearPresentationConflict(presentationId)
     hasUnsavedChangesRef.current = false
   }, [presentationId])
   const getIsDirty = useCallback(() => hasUnsavedChangesRef.current, [])
@@ -1517,6 +1503,22 @@ export function useVimSlides({
               )
             } else if (outcome === "reloaded") {
               showStatus("Loaded cloud copy (local changes discarded)")
+            }
+            break
+          }
+          case "wl":
+          case "wlocal": {
+            // Local save: download the slides in the exact JSON structure of
+            // the database `slides` column. No cloud call; the presentation
+            // stays dirty relative to cloud.
+            const file = downloadPresentationSlides(
+              initialTitle,
+              slidesRef.current,
+            )
+            if (file) {
+              showStatus(`"${initialTitle}" written to ${file} (local only)`)
+            } else {
+              showStatus("E212: Can't write presentation to file", true)
             }
             break
           }

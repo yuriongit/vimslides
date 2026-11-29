@@ -34,7 +34,7 @@ only from the root. There is no test suite configured.
 - `src/components/ui/` — shadcn/base-vega primitives; add/update via the shadcn CLI using
   `components.json`.
 - `src/hooks/use-vim-slides.ts` — editor state and key handling (modes, motions, ex commands,
-  undo/redo, local drafts, cloud writes). Changes here affect the core workflow.
+  undo/redo, dirty tracking, cloud writes). Changes here affect the core workflow.
 - `src/lib/clients/` — Eden API client (`api/`) and Supabase client (`supabase/`);
   `src/lib/auth/get-auth-headers.ts` supplies the bearer token for API calls.
 - `src/index.css` — Tailwind v4 tokens, Catppuccin light/dark palettes, and fonts.
@@ -48,8 +48,8 @@ only from the root. There is no test suite configured.
   aligned with `apps/api` and `@vss/shared`.
 - `_authenticated.tsx` guards routes with `supabase.auth.getSession()` and exposes `user` through
   route context.
-- Editor drafts persist in `localStorage`; cloud writes are explicit via ex commands such as `:w`,
-  `:wq`, and `:x`.
+- Local copies live in memory only (no `localStorage` for presentation data); `:wl` downloads the
+  slides as JSON. Cloud writes are explicit via ex commands such as `:w`, `:wq`, and `:x`.
 
 ## shadcn
 

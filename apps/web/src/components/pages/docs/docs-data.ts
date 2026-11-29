@@ -207,9 +207,9 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
             type: "steps",
             items: [
               {
-                title: "Automatic Local Drafts",
+                title: "Local Edits Stay Dirty",
                 detail:
-                  "Every edit saves immediately to localStorage (vimslides:draft:<id>) and marks the status bar with [+].",
+                  "Edits live in memory and mark the status bar and presentations list as dirty; cloud stays authoritative and is never overwritten silently.",
                 keys: ["[+]"],
               },
               {
@@ -219,10 +219,10 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
                 keys: [":w", ":wq", "ZZ"],
               },
               {
-                title: "Discard or Present",
+                title: "Save Locally, Discard, or Present",
                 detail:
-                  "Force-quit without saving to clear the local draft, enter fullscreen presenter mode, or print to landscape PDF.",
-                keys: [":q!", "ZQ", ":present", ":export"],
+                  "Download the slides as JSON without touching the cloud, force-quit without saving, enter fullscreen presenter mode, or print to landscape PDF.",
+                keys: [":wl", ":q!", "ZQ", ":present", ":export"],
               },
             ],
           },

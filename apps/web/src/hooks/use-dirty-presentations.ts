@@ -6,10 +6,18 @@ import { useSyncExternalStore } from "react"
  * - dirty: local edits differ from the last synced/saved cloud state.
  * - conflict: dirty local copy whose cloud copy also changed since the
  *   local copy's last sync.
+ *
+ * Dirty entries carry the cloud sync point (`last_modified`) the local
+ * edits are based on, so sync can detect conflicts. Local copies live
+ * only in memory: leaving the editor drops them.
  */
 type Listener = () => void
 
-const dirtyIds = new Set<string>()
+interface DirtyMeta {
+  lastModified: string | null
+}
+
+const dirtyEntries = new Map<string, DirtyMeta>()
 const conflictIds = new Set<string>()
 const listeners = new Set<Listener>()
 
@@ -17,22 +25,31 @@ function emit() {
   for (const listener of listeners) listener()
 }
 
-function setIn(id: string, value: boolean, ids: Set<string>) {
-  if (ids.has(id) === value) return
-  if (value) {
-    ids.add(id)
+export function setPresentationDirty(
+  id: string,
+  dirty: boolean,
+  meta?: DirtyMeta,
+) {
+  const has = dirtyEntries.has(id)
+  if (has === dirty && !dirty) return
+  if (dirty) {
+    dirtyEntries.set(id, {
+      lastModified:
+        meta?.lastModified ?? dirtyEntries.get(id)?.lastModified ?? null,
+    })
   } else {
-    ids.delete(id)
+    dirtyEntries.delete(id)
+    conflictIds.delete(id)
   }
   emit()
 }
 
-export function setPresentationDirty(id: string, dirty: boolean) {
-  setIn(id, dirty, dirtyIds)
+export function isPresentationDirty(id: string): boolean {
+  return dirtyEntries.has(id)
 }
 
-export function isPresentationDirty(id: string): boolean {
-  return dirtyIds.has(id)
+export function getPresentationDirtyMeta(id: string): DirtyMeta | null {
+  return dirtyEntries.get(id) ?? null
 }
 
 export function clearPresentationDirty(id: string) {
@@ -40,7 +57,14 @@ export function clearPresentationDirty(id: string) {
 }
 
 export function setPresentationConflict(id: string, conflict: boolean) {
-  setIn(id, conflict, conflictIds)
+  const has = conflictIds.has(id)
+  if (has === conflict) return
+  if (conflict) {
+    conflictIds.add(id)
+  } else {
+    conflictIds.delete(id)
+  }
+  emit()
 }
 
 export function isPresentationConflict(id: string): boolean {
@@ -59,7 +83,7 @@ function subscribe(onStoreChange: () => void) {
 export function usePresentationDirty(id: string): boolean {
   return useSyncExternalStore(
     subscribe,
-    () => dirtyIds.has(id),
+    () => dirtyEntries.has(id),
     () => false,
   )
 }
