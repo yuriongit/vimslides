@@ -792,6 +792,12 @@ export function useVimSlides({
   useEffect(() => {
     setPresentationDirty(presentationId, hasUnsavedChanges)
   }, [hasUnsavedChanges, presentationId])
+  // Ref mirror of dirty state for synchronous checks (navigation guards must
+  // not see a stale value right after a save in the same tick).
+  const hasUnsavedChangesRef = useRef(false)
+  useEffect(() => {
+    hasUnsavedChangesRef.current = hasUnsavedChanges
+  }, [hasUnsavedChanges])
   const [mode, setMode] = useState<VimMode>("NORMAL")
   const [scope, setScope] = useState<EditorScope>("BASE")
   const [activeSlideIndex, setActiveSlideIndex] = useState(0)
@@ -864,6 +870,54 @@ export function useVimSlides({
     },
     [setSlides],
   )
+  const applyCloudState = useCallback(
+    (next: Slide[], lastModified: string) => {
+      // Cloud is authoritative after a write: adopt its returned state as
+      // both local content and the saved baseline.
+      const normalized = normalizeSlides(next)
+      if (JSON.stringify(normalized) !== JSON.stringify(slidesRef.current)) {
+        setSlides(normalized)
+        undoRef.current = []
+        redoRef.current = []
+      }
+      setLastSavedSnapshot(JSON.stringify(normalized))
+      syncedLastModifiedRef.current = lastModified
+      hasUnsavedChangesRef.current = false
+    },
+    [setSlides],
+  )
+  const writeToCloud = useCallback(
+    async (force: boolean): Promise<"saved" | "reloaded" | "cancelled"> => {
+      try {
+        if (!onCloudWrite) {
+          showStatus("E212: Can't write to cloud (changes kept locally)", true)
+          return "cancelled"
+        }
+        const snapshot = slidesRef.current
+        const result = await onCloudWrite(snapshot, {
+          lastModified: syncedLastModifiedRef.current,
+          force,
+        })
+        if (result.status === "cancelled") {
+          showStatus("Write cancelled (changes kept locally)", true)
+          return "cancelled"
+        }
+        applyCloudState(result.slides, result.lastModified)
+        return result.status
+      } catch {
+        showStatus("E212: Can't write to cloud (changes kept locally)", true)
+        return "cancelled"
+      }
+    },
+    [applyCloudState, onCloudWrite, showStatus],
+  )
+  const discardLocalChanges = useCallback(() => {
+    removePresentationDraft(presentationId)
+    setPresentationDirty(presentationId, false)
+    setPresentationConflict(presentationId, false)
+    hasUnsavedChangesRef.current = false
+  }, [presentationId])
+  const getIsDirty = useCallback(() => hasUnsavedChangesRef.current, [])
   useEffect(() => {
     const prev = prevModeRef.current
     prevModeRef.current = mode
@@ -1387,45 +1441,6 @@ export function useVimSlides({
       cmdHistoryIdxRef.current = -1
       const [cmd = "", ...args] = trimmed.split(/\s+/)
       const arg = args.join(" ")
-      const applyCloudState = (next: Slide[], lastModified: string) => {
-        // Cloud is authoritative after a write: adopt its returned state as
-        // both local content and the saved baseline.
-        const normalized = normalizeSlides(next)
-        if (JSON.stringify(normalized) !== JSON.stringify(slidesRef.current)) {
-          setSlides(normalized)
-          undoRef.current = []
-          redoRef.current = []
-        }
-        setLastSavedSnapshot(JSON.stringify(normalized))
-        syncedLastModifiedRef.current = lastModified
-      }
-      const writeToCloud = async (
-        force: boolean,
-      ): Promise<"saved" | "reloaded" | "cancelled"> => {
-        try {
-          if (!onCloudWrite) {
-            showStatus(
-              "E212: Can't write to cloud (changes kept locally)",
-              true,
-            )
-            return "cancelled"
-          }
-          const snapshot = slidesRef.current
-          const result = await onCloudWrite(snapshot, {
-            lastModified: syncedLastModifiedRef.current,
-            force,
-          })
-          if (result.status === "cancelled") {
-            showStatus("Write cancelled (changes kept locally)", true)
-            return "cancelled"
-          }
-          applyCloudState(result.slides, result.lastModified)
-          return result.status
-        } catch {
-          showStatus("E212: Can't write to cloud (changes kept locally)", true)
-          return "cancelled"
-        }
-      }
       let handled = false
       if (/^%?s\//.test(trimmed)) {
         handled = true
@@ -1534,22 +1549,15 @@ export function useVimSlides({
           case "quit": {
             if (isPresenting) {
               setIsPresenting(false)
-            } else if (hasUnsavedChanges) {
-              showStatus(
-                "E37: No write since last change (add ! to override)",
-                true,
-              )
-            } else {
-              onExitToDashboard?.()
+              break
             }
+            // Canvas gates the exit with the unsaved-changes dialog when
+            // dirty (Save / Discard / Cancel).
+            onExitToDashboard?.()
             break
           }
           case "q!": {
-            removePresentationDraft(presentationId)
-            // Local changes were discarded; the presentation is no longer
-            // dirty relative to cloud.
-            setPresentationDirty(presentationId, false)
-            setPresentationConflict(presentationId, false)
+            discardLocalChanges()
             onExitToDashboard?.()
             break
           }
@@ -1801,15 +1809,14 @@ export function useVimSlides({
       changeBoxStackOrder,
       commitSlides,
       deleteSlide,
+      discardLocalChanges,
       duplicateSlide,
       goToSlide,
       hasUnsavedChanges,
       initialTitle,
       isPresenting,
       moveSlideTo,
-      onCloudWrite,
       onExitToDashboard,
-      presentationId,
       redo,
       reorderSlide,
       runSearch,
@@ -1818,11 +1825,11 @@ export function useVimSlides({
       selectedBoxId,
       setImageSize,
       setSlideBackground,
-      setSlides,
       showStatus,
       textCursor,
       undo,
       updateBox,
+      writeToCloud,
     ],
   )
   useEffect(() => {
@@ -3459,6 +3466,9 @@ export function useVimSlides({
     statusMessage,
     isErrorStatus,
     hasUnsavedChanges,
+    getIsDirty,
+    saveToCloud: writeToCloud,
+    discardLocalChanges,
     zoom,
     zoomIn: () => setZoom((z) => Math.min(200, z + 10)),
     zoomOut: () => setZoom((z) => Math.max(40, z - 10)),

@@ -1,3 +1,4 @@
+import { useBlocker } from "@tanstack/react-router"
 import {
   AlignCenter,
   AlignLeft,
@@ -15,7 +16,13 @@ import {
   X,
 } from "lucide-react"
 import { animate, motion } from "motion/react"
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import type { PanelImperativeHandle } from "react-resizable-panels"
 import { Button } from "@/components/ui/button"
 import {
@@ -34,6 +41,7 @@ import {
   type WhichKeyState,
 } from "@/hooks/use-vim-slides"
 import { cn } from "@/lib/utils"
+import { UnsavedChangesDialog } from "./unsaved-changes-dialog"
 import {
   type CanvasBox,
   type EditorScope,
@@ -238,6 +246,9 @@ export function PresentationCanvas({
     statusMessage,
     isErrorStatus,
     hasUnsavedChanges,
+    getIsDirty,
+    saveToCloud,
+    discardLocalChanges,
     zoom,
     zoomIn,
     zoomOut,
@@ -255,8 +266,72 @@ export function PresentationCanvas({
     cloudSlides: initialCloudSlides,
     cloudLastModified,
     onCloudWrite,
-    onExitToDashboard,
+    onExitToDashboard: () => requestExitRef.current(),
   })
+  // Unsaved-changes gate: intercepts any exit that would discard local edits
+  // (route navigation via the blocker, `:q`, `:wq` after a failed write).
+  const [leaveGate, setLeaveGate] = useState<{
+    proceed: () => void
+    reset: () => void
+  } | null>(null)
+  const exitToDashboardRef = useRef(onExitToDashboard)
+  useEffect(() => {
+    exitToDashboardRef.current = onExitToDashboard
+  }, [onExitToDashboard])
+  const requestExitRef = useRef<() => void>(() => {})
+  const requestExit = useCallback(() => {
+    if (getIsDirty()) {
+      setLeaveGate({
+        proceed: () => exitToDashboardRef.current?.(),
+        reset: () => {},
+      })
+      return
+    }
+    exitToDashboardRef.current?.()
+  }, [getIsDirty])
+  useEffect(() => {
+    requestExitRef.current = requestExit
+  }, [requestExit])
+  const blocker = useBlocker({
+    shouldBlockFn: () => getIsDirty(),
+    enableBeforeUnload: true,
+    withResolver: true,
+  })
+  const blockerRef = useRef(blocker)
+  const { status: blockerStatus } = blocker
+  useEffect(() => {
+    blockerRef.current = blocker
+  }, [blocker])
+  useEffect(() => {
+    if (blockerStatus !== "blocked") return
+    setLeaveGate({
+      proceed: () => blockerRef.current.proceed?.(),
+      reset: () => blockerRef.current.reset?.(),
+    })
+  }, [blockerStatus])
+
+  async function handleSaveAndContinue() {
+    const gate = leaveGate
+    setLeaveGate(null)
+    if (!gate) return
+    const outcome = await saveToCloud(false)
+    if (outcome === "cancelled") {
+      gate.reset()
+      return
+    }
+    gate.proceed()
+  }
+  function handleDiscardAndContinue() {
+    const gate = leaveGate
+    setLeaveGate(null)
+    discardLocalChanges()
+    gate?.proceed()
+  }
+  function handleCancelLeave() {
+    const gate = leaveGate
+    setLeaveGate(null)
+    gate?.reset()
+  }
   const [showKeymapGuide, setShowKeymapGuide] = useState(false)
   const [filmstripOpen, setFilmstripOpen] = useState(true)
   const [filmstripMounted, setFilmstripMounted] = useState(true)
@@ -384,6 +459,12 @@ export function PresentationCanvas({
   const activeAlign: TextAlign = selectedTextBox?.align ?? "left"
   return (
     <>
+      <UnsavedChangesDialog
+        open={leaveGate !== null}
+        onSave={() => void handleSaveAndContinue()}
+        onDiscard={handleDiscardAndContinue}
+        onCancel={handleCancelLeave}
+      />
       <main className="h-[85dvh] w-full text-foreground print:hidden">
         <style>{`
         @media print {
