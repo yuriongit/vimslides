@@ -114,7 +114,7 @@ export function CreatePresentationSheet({
       {toggleBtn && (
         <SheetTrigger
           render={
-            <Button shortcut=":newp" variant={"default"}>
+            <Button shortcut=":newp" variant={"default"} size={"sm"}>
               Create
             </Button>
           }

@@ -1,7 +1,9 @@
+import { Door01Icon, Home07Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { Link, useNavigate, useRouteContext } from "@tanstack/react-router"
-import { Cog, LogOut, Pencil, UserCircle2 } from "lucide-react"
+import { Cog, Pencil, UserCircle2 } from "lucide-react"
 import { ModeToggle } from "@/components/mode-toggle"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,15 +29,17 @@ export function AppNavbar() {
   }
 
   return (
-    <nav className="flex w-full items-center justify-between bg-sidebar top-0 sticky px-6 py-3 z-30">
-      <div className="flex items-center">
+    <nav className="flex w-full border-b items-center justify-between bg-sidebar top-0 sticky px-6 py-3 z-30">
+      <div className="flex items-center gap-0.5">
         <ModeToggle />
-      </div>
 
-      <Link to="/presentations" className="font-special text-xl font-semibold">
-        <span className="text-primary">Vim</span>
-        Slides
-      </Link>
+        <Link
+          to="/presentations"
+          className={buttonVariants({ size: "icon-sm", variant: "ghost" })}
+        >
+          <HugeiconsIcon icon={Home07Icon} strokeWidth={2} />
+        </Link>
+      </div>
 
       <UserDropdownMenu email={user.email} onSignOut={handleSignOut} />
     </nav>
@@ -79,7 +83,7 @@ function UserDropdownMenu({ email, onSignOut }: UserDropdownMenuProps) {
 
         <DropdownMenuGroup>
           <DropdownMenuItem onClick={onSignOut}>
-            <LogOut />
+            <HugeiconsIcon icon={Door01Icon} strokeWidth={2} />
             Log out
           </DropdownMenuItem>
         </DropdownMenuGroup>

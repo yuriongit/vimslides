@@ -226,6 +226,7 @@ function UpdatePresentationForm({
           <Button
             type="submit"
             variant={"outline"}
+            size={"sm"}
             form="presentation-update-form"
             shortcut={onUpdateShortcut.shortcut}
           >

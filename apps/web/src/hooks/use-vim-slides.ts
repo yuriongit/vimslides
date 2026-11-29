@@ -69,18 +69,22 @@ const MODIFIER_KEYS = new Set([
 ])
 const VERTICAL_KEYS = new Set(["j", "k", "ArrowUp", "ArrowDown"])
 const THEME_COLOR_ALIASES: Record<string, string> = {
-  foreground: "text-foreground",
-  default: "text-foreground",
-  primary: "text-primary",
-  secondary: "text-secondary-foreground",
-  muted: "text-muted-foreground",
-  accent: "text-accent-foreground",
-  destructive: "text-destructive",
-  "chart-1": "text-chart-1",
-  "chart-2": "text-chart-2",
-  "chart-3": "text-chart-3",
-  "chart-4": "text-chart-4",
-  "chart-5": "text-chart-5",
+  // default: "text-foreground", // TODO: `:color` by itself defaults to text-foreground just like `:bg`
+  "1": "text-foreground",
+  "2": "text-muted-foreground",
+  "3": "text-accent",
+  "4": "text-destructive",
+  "5": "text-chart-1",
+  "6": "text-chart-2",
+  "7": "text-chart-3",
+  "8": "text-chart-4",
+  "9": "text-chart-5",
+  "10": "text-chart-6",
+  "11": "text-chart-7",
+  "12": "text-chart-8",
+  "13": "text-chart-9",
+  "14": "text-chart-10",
+  "15": "text-chart-11",
 }
 const createBox = (overrides: Partial<TextBox> = {}): TextBox => ({
   id: crypto.randomUUID(),
@@ -1616,11 +1620,11 @@ export function useVimSlides({
               showStatus("Usage: :color <theme-token|hex|css-color>", true)
               break
             }
-            const normalized = arg.toLowerCase()
+            const normalized = arg.toLowerCase().trim()
             const aliased = THEME_COLOR_ALIASES[normalized]
             if (aliased) {
               updateBox(selectedBox.id, { color: aliased })
-              showStatus(`Color set to ${aliased}`)
+              showStatus(`Color set to ${normalized}`)
               break
             }
             if (arg.startsWith("text-")) {

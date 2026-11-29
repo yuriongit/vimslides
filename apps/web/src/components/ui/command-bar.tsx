@@ -105,7 +105,7 @@ export function PresentationsCmdBar({
       <Command key={activePicker?.name ?? "root"}>
         <CommandInput
           autoFocus
-          className="font-mono"
+          className="font-mono font-semibold"
           placeholder={
             activePicker
               ? `${activePicker.name}: type a presentation title…`
@@ -156,12 +156,14 @@ export function PresentationsCmdBar({
                   >
                     <div className="min-w-full">
                       <div className="flex min-w-full items-center justify-between gap-4">
-                        <span className="truncate max-w-2xs">{p.title}</span>
+                        <span className="truncate max-w-xs font-medium">
+                          {p.title}
+                        </span>
                         <span
-                          className="max-w-36 shrink-0 truncate font-mono text-xs text-muted-foreground"
+                          className="max-w-30 shrink-0 truncate text-xs text-muted-foreground"
                           title={p.public_id}
                         >
-                          id={p.public_id}
+                          ID-{p.public_id}
                         </span>
                       </div>
 

@@ -54,29 +54,36 @@ interface PresentationCanvasProps {
 }
 const PRESET_COLORS = [
   {
-    label: "Foreground",
+    label: "1",
     textClass: "text-foreground",
     bgClass: "bg-foreground",
   },
-  { label: "Primary", textClass: "text-primary", bgClass: "bg-primary" },
   {
-    label: "Muted",
+    label: "2",
     textClass: "text-muted-foreground",
     bgClass: "bg-muted-foreground",
   },
   {
-    label: "Accent",
-    textClass: "text-accent-foreground",
+    label: "3",
+    textClass: "text-accent",
     bgClass: "bg-accent",
   },
   {
-    label: "Destructive",
+    label: "4",
     textClass: "text-destructive",
     bgClass: "bg-destructive",
   },
-  { label: "Chart 2", textClass: "text-chart-2", bgClass: "bg-chart-2" },
-  { label: "Chart 3", textClass: "text-chart-3", bgClass: "bg-chart-3" },
-  { label: "Chart 4", textClass: "text-chart-4", bgClass: "bg-chart-4" },
+  { label: "5", textClass: "text-chart-1", bgClass: "bg-chart-1" },
+  { label: "6", textClass: "text-chart-2", bgClass: "bg-chart-2" },
+  { label: "7", textClass: "text-chart-3", bgClass: "bg-chart-3" },
+  { label: "8", textClass: "text-chart-4", bgClass: "bg-chart-4" },
+  { label: "9", textClass: "text-chart-5", bgClass: "bg-chart-5" },
+  { label: "10", textClass: "text-chart-6", bgClass: "bg-chart-6" },
+  { label: "11", textClass: "text-chart-7", bgClass: "bg-chart-7" },
+  { label: "12", textClass: "text-chart-8", bgClass: "bg-chart-8" },
+  { label: "13", textClass: "text-chart-9", bgClass: "bg-chart-9" },
+  { label: "14", textClass: "text-chart-10", bgClass: "bg-chart-10" },
+  { label: "15", textClass: "text-chart-11", bgClass: "bg-chart-11" },
 ] as const
 const LEGACY_DARK_HEX = new Set(["#09090b", "#000000", "#000", "black"])
 function resolveAdaptiveColor(color?: string): string {
@@ -434,14 +441,14 @@ export function PresentationCanvas({
       `}</style>
         <ResizablePanelGroup
           orientation="horizontal"
-          className="flex min-h-full rounded-sm border border-border bg-background"
+          className="flex min-h-full rounded-lg border border-border bg-background"
         >
           <ResizablePanel
             defaultSize="20%"
             minSize={filmstripAnimating || !filmstripOpen ? "0%" : "15%"}
             maxSize="35%"
             panelRef={filmstripPanelRef}
-            className="overflow-hidden"
+            className="overflow-hidden bg-sidebar"
           >
             {filmstripMounted && (
               <motion.div
@@ -490,7 +497,7 @@ export function PresentationCanvas({
           />
           <ResizablePanel defaultSize="80%">
             <div className="relative flex h-full flex-col overflow-hidden bg-muted/30">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-popover/50 px-3 py-3 backdrop-blur-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-popover min-h-14 py-2 px-3">
                 <div className="flex flex-wrap items-center gap-3">
                   <Button
                     variant="ghost"
@@ -680,22 +687,29 @@ export function PresentationCanvas({
                       <Separator orientation="vertical" className="mr-2" />
                       <div className="flex items-center gap-1.5">
                         {PRESET_COLORS.map((preset) => (
-                          <button
+                          <div
                             key={preset.textClass}
-                            type="button"
-                            onClick={() =>
-                              updateBox(selectedTextBox.id, {
-                                color: preset.textClass,
-                              })
-                            }
-                            className={cn(
-                              "h-4 w-4 rounded-full border border-border transition-transform hover:scale-110",
-                              preset.bgClass,
-                              resolvedSelectedColor === preset.textClass
-                                && "ring-2 ring-primary ring-offset-1 ring-offset-background",
-                            )}
-                            title={`${preset.label} (:color ${preset.textClass})`}
-                          />
+                            className="flex items-center flex-col gap-0.5 text-xs"
+                          >
+                            <p className="text-xxs text-muted-foreground">
+                              {preset.label}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateBox(selectedTextBox.id, {
+                                  color: preset.textClass,
+                                })
+                              }
+                              className={cn(
+                                "h-4 w-4 rounded-sm border border-border transition-transform hover:scale-110",
+                                preset.bgClass,
+                                resolvedSelectedColor === preset.textClass
+                                  && "ring-2 ring-primary ring-offset-1 ring-offset-background",
+                              )}
+                              title={`${preset.label} (:color ${preset.textClass})`}
+                            ></button>
+                          </div>
                         ))}
                       </div>
                     </>
@@ -703,12 +717,10 @@ export function PresentationCanvas({
                 </div>
                 <div className="flex items-center gap-2">
                   <div
-                    className="flex items-center gap-1.5 rounded border border-border bg-muted/40 px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
+                    className="flex items-center text-xs gap-1.5 rounded border border-border bg-muted/40 px-2 py-0.5 text-muted-foreground"
                     title="Slide background (:bg <css-color>)"
                   >
-                    <span className="text-[10px] uppercase tracking-wider">
-                      Bg
-                    </span>
+                    <span className="uppercase">Bg</span>
                     <span
                       style={
                         currentSlide?.background
@@ -737,7 +749,7 @@ export function PresentationCanvas({
                   <Button
                     variant={showKeymapGuide ? "secondary" : "ghost"}
                     size="sm"
-                    className="h-7 gap-1.5 font-mono text-xs"
+                    className="h-7 gap-1.5 items-center flex text-xs"
                     onClick={() => setShowKeymapGuide((v) => !v)}
                     title="Toggle Which-Key reference"
                   >
@@ -773,7 +785,7 @@ export function PresentationCanvas({
                     }}
                     className={cn(
                       "relative shrink-0 overflow-hidden rounded-md border border-border text-foreground shadow-sm transition-all duration-150",
-                      !currentSlide?.background && "bg-secondary",
+                      !currentSlide?.background && "bg-background",
                     )}
                   >
                     {orderedBoxes.map((box) => {
@@ -828,20 +840,22 @@ export function PresentationCanvas({
                   onClose={() => setShowKeymapGuide(false)}
                 />
               )}
-              <div className="z-10 flex items-center justify-between border-t border-border bg-secondary/80 px-3 py-1.5 backdrop-blur-md">
-                <div className="flex items-center gap-2 font-mono text-xs">
+              <div className="z-10 flex items-center justify-between border-t border-border bg-secondary px-3 py-1.5 backdrop-blur-md">
+                <div className="flex items-center gap-2 font-mono text-xs font-medium">
                   <ModeBadge mode={mode} />
                   <ScopeBadge scope={scope} />
                   {hasUnsavedChanges && (
                     <span
-                      className="rounded border border-chart-3/30 bg-chart-3/15 px-1.5 py-0.5 text-[11px] font-medium text-chart-3"
+                      className="rounded border border-chart-2/30 bg-chart-2/15 px-1.5 py-0.5 text-xs text-chart-2"
                       title="Unsaved local draft (:w to write to cloud)"
                     >
                       [+]
                     </span>
                   )}
                   {mode === "COMMAND" ? (
-                    <span className="text-foreground">:{commandBuffer}█</span>
+                    <span className="text-foreground font-semibold">
+                      :{commandBuffer}█
+                    </span>
                   ) : (
                     <>
                       {(countBuffer || pendingKey || pendingOperator) && (
@@ -857,7 +871,7 @@ export function PresentationCanvas({
                             "max-w-md truncate",
                             isErrorStatus
                               ? "font-medium text-destructive"
-                              : "text-muted-foreground",
+                              : "text-accent-foreground",
                           )}
                         >
                           {statusMessage}
@@ -938,7 +952,7 @@ export function PresentationCanvas({
               }}
               className={cn(
                 "relative overflow-hidden text-foreground",
-                !slide.background && "bg-secondary",
+                !slide.background && "bg-background",
               )}
             >
               {sorted.map((box) => (
@@ -949,7 +963,7 @@ export function PresentationCanvas({
         })}
       </div>
       {isPresenting && currentSlide && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background p-6print:hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-popover p-6 print:hidden">
           <div
             style={{
               width: LOGICAL_WIDTH,
@@ -960,7 +974,7 @@ export function PresentationCanvas({
             }}
             className={cn(
               "relative overflow-hidden rounded-md border border-border text-foreground shadow-2xl scale-110",
-              !currentSlide.background && "bg-secondary",
+              !currentSlide.background && "bg-background",
             )}
           >
             {orderedBoxes.map((box) => (
@@ -982,23 +996,14 @@ interface WhichKeyPopupProps {
 }
 function WhichKeyPopup({ whichKey, isPinned, onClose }: WhichKeyPopupProps) {
   return (
-    <div className="animate-vim-whichkey pointer-events-auto absolute bottom-12 right-4 z-30 w-full max-w-md rounded-md border border-border bg-popover/95 p-3 font-mono text-xs text-popover-foreground shadow-lg backdrop-blur-md">
+    <div className="animate-vim-whichkey border pointer-events-auto absolute bottom-12 right-4 z-30 w-full max-w-lg rounded-md bg-sidebar p-3 text-xs text-popover-foreground">
       <div className="mb-2 flex items-center justify-between border-b border-border pb-1.5">
         <span className="font-semibold text-primary">{whichKey.title}</span>
-        <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
-          <p className="flex items-center gap-2">
-            Esc<span className={`border rounded px-1.5`}>Cancel</span>
-          </p>
-          {isPinned && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded px-1.5 py-0.5 hover:bg-muted hover:text-foreground"
-            >
-              Close
-            </button>
-          )}
-        </div>
+        {isPinned && (
+          <Button onClick={onClose} variant="secondary" size={"xs"}>
+            Close
+          </Button>
+        )}
       </div>
       <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
         {whichKey.bindings.map((binding) => (
@@ -1006,10 +1011,10 @@ function WhichKeyPopup({ whichKey, isPinned, onClose }: WhichKeyPopupProps) {
             key={binding.key}
             className="flex items-baseline justify-between gap-2 truncate py-0.5"
           >
-            <kbd className="shrink-0 rounded border border-border bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-foreground">
+            <kbd className="shrink-0 rounded border border-border bg-muted px-1.5 py-0.5 text-xs font-semibold text-foreground">
               {binding.key}
             </kbd>
-            <span className="truncate text-[11px] text-muted-foreground">
+            <span className="truncate text-xs text-muted-foreground">
               {binding.label}
             </span>
           </div>
@@ -1366,7 +1371,7 @@ function ModeBadge({ mode }: { mode: VimMode }) {
   return (
     <span
       className={cn(
-        "rounded px-2 py-0.5 text-[11px] font-semibold tracking-wider",
+        "rounded px-2 py-0.5 text-xs font-medium",
         mode === "NORMAL" && "bg-primary text-primary-foreground",
         mode === "INSERT" && "bg-chart-2 text-primary-foreground",
         mode === "VISUAL" && "bg-chart-3 text-primary-foreground",
@@ -1381,7 +1386,7 @@ function ScopeBadge({ scope }: { scope: EditorScope }) {
   return (
     <span
       className={cn(
-        "rounded border px-1.5 py-0.5 text-[10px] font-medium tracking-wider",
+        "rounded border px-1.5 py-0.5 text-xs font-medium",
         scope === "BASE"
           ? "border-border bg-background/70 text-foreground"
           : "border-primary/40 bg-primary/15 text-primary",
@@ -1433,16 +1438,16 @@ function SlideFilmstrip({
     itemRefs.current[activeIndex]?.scrollIntoView({ block: "nearest" })
   }, [activeIndex])
   return (
-    <aside className="flex h-full flex-col bg-muted/20 overflow-y-auto scrollbar-none">
-      <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2 backdrop-blur-xs z-20 bg-popover/50 sticky top-0">
+    <aside className="flex h-full flex-col bg-popover overflow-y-auto scrollbar-none">
+      <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5 z-20 bg-popover sticky top-0">
         <div className="min-w-0">
           <div
-            className="truncate text-sm font-medium text-foreground"
+            className="truncate text-xs font-semibold text-foreground"
             title={title}
           >
             {title}
           </div>
-          <div className="text-xs font-medium text-muted-foreground">
+          <div className="text-xs text-muted-foreground">
             Slides ({slides.length})
           </div>
         </div>
@@ -1475,7 +1480,7 @@ function SlideFilmstrip({
                     className={cn(
                       "w-4 pt-1 text-right font-mono text-xs tabular-nums transition-colors",
                       isActive
-                        ? "font-semibold text-primary"
+                        ? "font-medium text-primary"
                         : "text-muted-foreground group-hover:text-foreground",
                     )}
                   >
@@ -1507,7 +1512,7 @@ function SlideThumbnail({
       }
       className={cn(
         "relative aspect-video w-full overflow-hidden rounded-sm border text-foreground shadow-xs transition-all",
-        !slide.background && "bg-secondary",
+        !slide.background && "bg-background",
         isActive
           ? "border-primary ring-2 ring-primary"
           : "border-border group-hover:border-foreground/40",
