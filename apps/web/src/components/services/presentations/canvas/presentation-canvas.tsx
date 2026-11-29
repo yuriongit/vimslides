@@ -166,7 +166,7 @@ const BASE_CHEATSHEET: WhichKeyState = {
       label: "Cut / yank / paste slide after/before",
     },
     {
-      key: "zt zz zb / zh zc zl",
+      key: "at a ab / ah ac al",
       label: "Align box vertically / horizontally",
     },
     {

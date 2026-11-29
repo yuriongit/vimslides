@@ -229,7 +229,7 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
           {
             type: "callout",
             title: "Which-Key Reference",
-            body: "Pause mid-sequence (such as g, z, s, or d) or click Which-Key in the top bar to open a live, context-aware binding popup.",
+            body: "Pause mid-sequence (such as g, a, s, or d) or click Which-Key in the top bar to open a live, context-aware binding popup.",
           },
         ],
       },
@@ -463,12 +463,12 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               ["cc", "Box", "Clear box text and enter TEXT INSERT mode"],
               ["yy / P", "Box", "Yank selected box / paste box from register"],
               [
-                "zt / zz / zb",
+                "ak / a / aj",
                 "Align",
                 "Align box vertically to top, center, or bottom margin",
               ],
               [
-                "zh / zc / zl",
+                "ah / ac / al",
                 "Align",
                 "Align box horizontally to left, center, or right margin",
               ],

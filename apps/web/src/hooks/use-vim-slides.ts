@@ -2154,15 +2154,15 @@ export function useVimSlides({
           else goToSlide(idx)
           return
         }
-        if (k === "z" && box) {
+        if (k === "a" && box) {
           switch (e.key) {
-            case "t":
+            case "k":
               alignBox("y", "start")
               break
-            case "z":
+            case "a":
               alignBox("y", "center")
               break
-            case "b":
+            case "j":
               alignBox("y", "end")
               break
             case "h":
@@ -2541,9 +2541,9 @@ export function useVimSlides({
             }
             resetAllPending()
             break
-          case "z":
+          case "a":
             e.preventDefault()
-            setPendingKey("z")
+            setPendingKey("a")
             break
           case "~":
             e.preventDefault()
@@ -3273,11 +3273,11 @@ export function useVimSlides({
         ],
       }
     }
-    if (pendingKey === "z" && scope === "BASE") {
+    if (pendingKey === "a" && scope === "BASE") {
       return {
-        title: "Align box on slide (z)",
+        title: "Align box on slide (a)",
         bindings: [
-          { key: "t / z / b", label: "Top / vertical center / bottom" },
+          { key: "k / a / j", label: "Top / vertical center / bottom" },
           { key: "h / c / l", label: "Left / horizontal center / right" },
         ],
       }
