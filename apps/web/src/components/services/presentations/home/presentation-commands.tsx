@@ -26,6 +26,7 @@ export type PresentationCommand = ActionCommand | PickerCommand
 
 type PresentationCommands = {
   onCreate: () => void
+  onImport: () => void
   onSync: () => void
   onGrid: () => void
   onList: () => void
@@ -63,6 +64,7 @@ export function parseOrderArgs(args: string): PresentationOrderBy | null {
 
 export function definePresentationCommands({
   onCreate,
+  onImport,
   onSync,
   onGrid,
   onList,
@@ -78,6 +80,12 @@ export function definePresentationCommands({
       name: ":newp",
       description: "Create presentation",
       execute: onCreate,
+    },
+    {
+      kind: "action",
+      name: ":import",
+      description: "Import presentation from a source",
+      execute: onImport,
     },
     {
       kind: "picker",

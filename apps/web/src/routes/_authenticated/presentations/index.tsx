@@ -17,6 +17,7 @@ import { MINUTE } from "@/constants/constants"
 import { usePresentationsOrder } from "@/hooks/use-presentations-order"
 import { getAuthHeaders } from "@/lib/auth/get-auth-headers"
 import { api } from "@/lib/clients/api/api.client"
+import type { ImportedPresentationData } from "@/lib/presentation-import"
 
 export const Route = createFileRoute("/_authenticated/presentations/")({
   component: Presentations,
@@ -58,6 +59,35 @@ function Presentations() {
       if (error) throw error
       if (!data) throw new Error("Failed to create presentation")
       return data.public_id
+    },
+    onSuccess: (id) => {
+      queryClient.invalidateQueries({ queryKey: ["presentations"] })
+      void navigate({
+        to: "/presentations/$id",
+        params: { id: String(id) },
+      })
+    },
+  })
+  // Import: create the presentation (clean baseline) and immediately save the
+  // imported slides to cloud, so it behaves like one opened from cloud.
+  const presentationImportMutation = useMutation({
+    mutationFn: async (imported: ImportedPresentationData) => {
+      const authHeaders = await getAuthHeaders()
+      const { data: created, error: createError } =
+        await api.presentations.post(
+          { title: imported.title, description: null },
+          { headers: authHeaders },
+        )
+      if (createError || !created) {
+        throw new Error("Failed to create presentation")
+      }
+      const { error: slidesError } = await api
+        .presentations({ id: created.public_id })
+        .patch({ slides: imported.slides }, { headers: await getAuthHeaders() })
+      if (slidesError) {
+        throw new Error("Failed to save imported slides")
+      }
+      return created.public_id
     },
     onSuccess: (id) => {
       queryClient.invalidateQueries({ queryKey: ["presentations"] })
@@ -112,6 +142,7 @@ function Presentations() {
             presentations={presentationsQuery.data ?? []}
             orderBy={orderBy}
             onOrderChange={setOrderBy}
+            importFn={presentationImportMutation.mutateAsync}
             syncFn={async () => {
               const { data } = await presentationsQuery.refetch({
                 throwOnError: true,
