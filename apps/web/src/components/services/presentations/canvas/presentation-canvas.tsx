@@ -26,6 +26,8 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import {
+  type CloudWriteBase,
+  type CloudWriteResult,
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
   useVimSlides,
@@ -49,7 +51,11 @@ interface PresentationCanvasProps {
   presentationId: string
   title?: string
   initialCloudSlides?: Slide[]
-  onCloudWrite?: (slides: Slide[]) => Promise<void> | void
+  cloudLastModified?: string | null
+  onCloudWrite?: (
+    slides: Slide[],
+    base: CloudWriteBase,
+  ) => Promise<CloudWriteResult>
   onExitToDashboard?: () => void
 }
 const PRESET_COLORS = [
@@ -205,6 +211,7 @@ export function PresentationCanvas({
   presentationId,
   title = "Untitled Presentation",
   initialCloudSlides,
+  cloudLastModified,
   onCloudWrite,
   onExitToDashboard,
 }: PresentationCanvasProps) {
@@ -246,6 +253,7 @@ export function PresentationCanvas({
     presentationId,
     initialTitle: title,
     cloudSlides: initialCloudSlides,
+    cloudLastModified,
     onCloudWrite,
     onExitToDashboard,
   })
@@ -846,10 +854,13 @@ export function PresentationCanvas({
                   <ScopeBadge scope={scope} />
                   {hasUnsavedChanges && (
                     <span
-                      className="rounded border border-chart-2/30 bg-chart-2/15 px-1.5 py-0.5 text-xs text-chart-2"
+                      className={cn(
+                        "rounded border px-1.5 py-0.5 text-xs font-medium",
+                        "border-chart-2/30 bg-chart-2/15 text-chart-2",
+                      )}
                       title="Unsaved local draft (:w to write to cloud)"
                     >
-                      [+]
+                      dirty
                     </span>
                   )}
                   {mode === "COMMAND" ? (

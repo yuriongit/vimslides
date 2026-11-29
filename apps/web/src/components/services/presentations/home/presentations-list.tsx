@@ -28,6 +28,7 @@ import {
   UpdatePresentationSheet,
   useUpdatePresentation,
 } from "@/components/services/presentations/home/presentations-update-form"
+import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
   PresentationsCmdBar,
@@ -62,9 +63,24 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { toast } from "@/components/ui/toast"
+import { usePresentationDirty } from "@/hooks/use-dirty-presentations"
 import { usePresentationsLayout } from "@/hooks/use-presentations-layout"
 import { errorMessage } from "@/utils/error-messages"
 import { formatDate } from "@/utils/format-date"
+
+/** Per-item dirty indicator: local edits differ from last synced cloud state. */
+function PresentationDirtyBadge({ id }: { id: string }) {
+  const dirty = usePresentationDirty(id)
+  if (!dirty) return null
+  return (
+    <Badge
+      variant="outline"
+      className="border-chart-2/30 bg-chart-2/15 text-chart-2"
+    >
+      dirty
+    </Badge>
+  )
+}
 export function PresentationsList({
   user,
   presentations,
@@ -284,7 +300,10 @@ export function PresentationsList({
                       />
                     </ItemHeader>
                     <ItemContent className="pt-4">
-                      <ItemTitle>{p.title}</ItemTitle>
+                      <ItemTitle className="flex">
+                        <span className="truncate">{p.title}</span>
+                        <PresentationDirtyBadge id={p.public_id} />
+                      </ItemTitle>
                       <ItemDescription>
                         {p.description ?? "N/A"}
                       </ItemDescription>
@@ -312,7 +331,10 @@ export function PresentationsList({
                     aria-label={`Open ${p.title}`}
                   >
                     <ItemContent className="min-w-0 flex-1">
-                      <ItemTitle className="truncate">{p.title}</ItemTitle>
+                      <ItemTitle className="flex truncate">
+                        <span className="truncate">{p.title}</span>
+                        <PresentationDirtyBadge id={p.public_id} />
+                      </ItemTitle>
                       <ItemDescription className="truncate">
                         {p.description ?? "N/A"}
                       </ItemDescription>

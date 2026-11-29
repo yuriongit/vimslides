@@ -14,6 +14,7 @@ import {
   type TextBox,
   type VimMode,
 } from "@/components/services/presentations/canvas/vim-slides.types"
+import { setPresentationDirty } from "@/hooks/use-dirty-presentations"
 export const LOGICAL_WIDTH = 960
 export const LOGICAL_HEIGHT = 540
 const SMALL_STEP = 8
@@ -46,11 +47,27 @@ export interface WhichKeyState {
   title: string
   bindings: WhichKeyBinding[]
 }
+/** User's choice when the cloud copy changed since local's last sync. */
+export type CloudConflictChoice = "overwrite" | "reload" | "cancel"
+export interface CloudWriteBase {
+  /** Cloud `last_modified` at the moment local last synced with cloud. */
+  lastModified: string | null
+  /** Skip the stale-base conflict prompt and overwrite cloud (`:w!`). */
+  force: boolean
+}
+export type CloudWriteResult =
+  | { status: "saved"; slides: Slide[]; lastModified: string }
+  | { status: "reloaded"; slides: Slide[]; lastModified: string }
+  | { status: "cancelled" }
 interface UseVimSlidesOptions {
   presentationId: string
   initialTitle?: string
   cloudSlides?: Slide[]
-  onCloudWrite?: (slides: Slide[]) => Promise<void> | void
+  cloudLastModified?: string | null
+  onCloudWrite?: (
+    slides: Slide[],
+    base: CloudWriteBase,
+  ) => Promise<CloudWriteResult>
   onExitToDashboard?: () => void
 }
 const MODIFIER_KEYS = new Set([
@@ -668,11 +685,16 @@ export function useVimSlides({
   presentationId,
   initialTitle = "Untitled Presentation",
   cloudSlides,
+  cloudLastModified,
   onCloudWrite,
   onExitToDashboard,
 }: UseVimSlidesOptions) {
   const draftStorageKey = `vimslides:draft:${presentationId}`
   const draftLoadedRef = useRef(false)
+  // Cloud `last_modified` at the moment local last synced (loaded/saved) with
+  // cloud. Cloud is authoritative: writes that base on anything else are stale
+  // and must not silently overwrite cloud.
+  const syncedLastModifiedRef = useRef<string | null>(cloudLastModified ?? null)
   const [slides, setSlidesState] = useState<Slide[]>(() => {
     if (typeof window !== "undefined") {
       try {
@@ -727,17 +749,34 @@ export function useVimSlides({
     ) {
       return
     }
-    if (cloudKey === lastSavedSnapshot) return
-    const localDiffers = JSON.stringify(slidesRef.current) !== lastSavedSnapshot
-    if (draftLoadedRef.current || localDiffers) {
-      setLastSavedSnapshot(cloudKey)
+    // Ignore cached cloud rows fetched before our latest sync point: their
+    // slides are pre-save leftovers, not new cloud state.
+    if (
+      cloudLastModified != null
+      && cloudLastModified === syncedLastModifiedRef.current
+    ) {
       return
     }
+    if (cloudKey === lastSavedSnapshot) {
+      if (cloudLastModified) syncedLastModifiedRef.current = cloudLastModified
+      return
+    }
+    // Cloud changed since our baseline. Never overwrite dirty local edits;
+    // cloud is authoritative only for clean locals.
+    const localDiffers = JSON.stringify(slidesRef.current) !== lastSavedSnapshot
+    if (localDiffers) return
     setSlides(normalizedCloudSlides)
     undoRef.current = []
     redoRef.current = []
     setLastSavedSnapshot(cloudKey)
-  }, [cloudKey, normalizedCloudSlides, lastSavedSnapshot, setSlides])
+    if (cloudLastModified) syncedLastModifiedRef.current = cloudLastModified
+  }, [
+    cloudKey,
+    cloudLastModified,
+    normalizedCloudSlides,
+    lastSavedSnapshot,
+    setSlides,
+  ])
   useEffect(() => {
     try {
       const draft: PresentationDraft = {
@@ -749,6 +788,11 @@ export function useVimSlides({
       window.localStorage.setItem(draftStorageKey, JSON.stringify(draft))
     } catch {}
   }, [draftStorageKey, initialTitle, presentationId, slides])
+  // Report per-presentation dirty state (local differs from last synced cloud
+  // state) to the shared registry consumed by the presentations list.
+  useEffect(() => {
+    setPresentationDirty(presentationId, hasUnsavedChanges)
+  }, [hasUnsavedChanges, presentationId])
   const [mode, setMode] = useState<VimMode>("NORMAL")
   const [scope, setScope] = useState<EditorScope>("BASE")
   const [activeSlideIndex, setActiveSlideIndex] = useState(0)
@@ -1344,15 +1388,43 @@ export function useVimSlides({
       cmdHistoryIdxRef.current = -1
       const [cmd = "", ...args] = trimmed.split(/\s+/)
       const arg = args.join(" ")
-      const writeToCloud = async (): Promise<boolean> => {
+      const applyCloudState = (next: Slide[], lastModified: string) => {
+        // Cloud is authoritative after a write: adopt its returned state as
+        // both local content and the saved baseline.
+        const normalized = normalizeSlides(next)
+        if (JSON.stringify(normalized) !== JSON.stringify(slidesRef.current)) {
+          setSlides(normalized)
+          undoRef.current = []
+          redoRef.current = []
+        }
+        setLastSavedSnapshot(JSON.stringify(normalized))
+        syncedLastModifiedRef.current = lastModified
+      }
+      const writeToCloud = async (
+        force: boolean,
+      ): Promise<"saved" | "reloaded" | "cancelled"> => {
         try {
+          if (!onCloudWrite) {
+            showStatus(
+              "E212: Can't write to cloud (changes kept locally)",
+              true,
+            )
+            return "cancelled"
+          }
           const snapshot = slidesRef.current
-          await onCloudWrite?.(snapshot)
-          setLastSavedSnapshot(JSON.stringify(snapshot))
-          return true
+          const result = await onCloudWrite(snapshot, {
+            lastModified: syncedLastModifiedRef.current,
+            force,
+          })
+          if (result.status === "cancelled") {
+            showStatus("Write cancelled (changes kept locally)", true)
+            return "cancelled"
+          }
+          applyCloudState(result.slides, result.lastModified)
+          return result.status
         } catch {
           showStatus("E212: Can't write to cloud (changes kept locally)", true)
-          return false
+          return "cancelled"
         }
       }
       let handled = false
@@ -1419,17 +1491,31 @@ export function useVimSlides({
       if (!handled) {
         switch (cmd) {
           case "w":
-          case "write": {
-            if (await writeToCloud()) {
+          case "write":
+          case "W":
+          case "w!":
+          case "write!":
+          case "W!": {
+            const outcome = await writeToCloud(cmd.endsWith("!"))
+            if (outcome === "saved") {
               showStatus(
                 `"${initialTitle}" ${slidesRef.current.length} slides written to cloud`,
               )
+            } else if (outcome === "reloaded") {
+              showStatus("Loaded cloud copy (local changes discarded)")
             }
             break
           }
-          case "wq": {
-            if (await writeToCloud()) {
+          case "wq":
+          case "wq!":
+          case "Wq":
+          case "Wq!": {
+            const outcome = await writeToCloud(cmd.endsWith("!"))
+            if (outcome === "saved") {
               showStatus("Written. Leaving presentation...")
+              onExitToDashboard?.()
+            } else if (outcome === "reloaded") {
+              showStatus("Loaded cloud copy. Leaving presentation...")
               onExitToDashboard?.()
             }
             break
@@ -1437,7 +1523,10 @@ export function useVimSlides({
           case "x":
           case "xit":
           case "exit": {
-            if (!hasUnsavedChanges || (await writeToCloud())) {
+            if (
+              !hasUnsavedChanges
+              || (await writeToCloud(false)) !== "cancelled"
+            ) {
               onExitToDashboard?.()
             }
             break
@@ -1460,6 +1549,9 @@ export function useVimSlides({
             try {
               window.localStorage.removeItem(draftStorageKey)
             } catch {}
+            // Local changes were discarded; the presentation is no longer
+            // dirty relative to cloud.
+            setPresentationDirty(presentationId, false)
             onExitToDashboard?.()
             break
           }
@@ -1720,6 +1812,7 @@ export function useVimSlides({
       moveSlideTo,
       onCloudWrite,
       onExitToDashboard,
+      presentationId,
       redo,
       reorderSlide,
       runSearch,
@@ -1728,6 +1821,7 @@ export function useVimSlides({
       selectedBoxId,
       setImageSize,
       setSlideBackground,
+      setSlides,
       showStatus,
       textCursor,
       undo,

@@ -1,9 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import { useState } from "react"
 import { z } from "zod"
+import { CloudConflictDialog } from "@/components/services/presentations/canvas/cloud-conflict-dialog"
 import { PresentationCanvas } from "@/components/services/presentations/canvas/presentation-canvas"
 import type { Slide } from "@/components/services/presentations/canvas/vim-slides.types"
 import { Loading } from "@/components/ui/loading"
+import type { CloudWriteBase, CloudWriteResult } from "@/hooks/use-vim-slides"
 import { getAuthHeaders } from "@/lib/auth/get-auth-headers"
 import { api } from "@/lib/clients/api/api.client"
 
@@ -16,6 +19,9 @@ function PresentationEditor() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const isValidId = z.uuid().safeParse(id).success
+  const [conflict, setConflict] = useState<{
+    resolve: (choice: "overwrite" | "reload" | "cancel") => void
+  } | null>(null)
 
   const presentationQuery = useQuery({
     queryKey: ["presentation", id],
@@ -37,6 +43,27 @@ function PresentationEditor() {
     },
   })
 
+  async function fetchPresentation(presentationId: string) {
+    const headers = await getAuthHeaders()
+    const { data, error, status } = await api
+      .presentations({ id: presentationId })
+      .get({ headers })
+
+    if (error || !data) {
+      throw new Error(
+        status === 404
+          ? "Presentation not found"
+          : "Failed to load presentation",
+      )
+    }
+    return data
+  }
+
+  function resolveConflict(choice: "overwrite" | "reload" | "cancel") {
+    conflict?.resolve(choice)
+    setConflict(null)
+  }
+
   if (!isValidId) return <p>Invalid presentation</p>
   if (presentationQuery.isLoading) return <Loading />
   if (presentationQuery.isError || !presentationQuery.data) {
@@ -48,24 +75,78 @@ function PresentationEditor() {
     ? (presentation.slides as unknown as Slide[])
     : []
 
+  // Cloud is authoritative: before pushing, detect a stale base (cloud moved
+  // since local's last sync) and let the user decide instead of silently
+  // overwriting.
+  async function handleCloudWrite(
+    slides: Slide[],
+    base: CloudWriteBase,
+  ): Promise<CloudWriteResult> {
+    const fresh = await fetchPresentation(presentation.public_id)
+    const stale =
+      base.lastModified !== null && fresh.last_modified !== base.lastModified
+
+    if (stale && !base.force) {
+      const choice = await new Promise<"overwrite" | "reload" | "cancel">(
+        (resolve) => {
+          setConflict({ resolve })
+        },
+      )
+      if (choice === "cancel") return { status: "cancelled" }
+      if (choice === "reload") {
+        await queryClient.refetchQueries({ queryKey: ["presentation", id] })
+        return {
+          status: "reloaded",
+          slides: Array.isArray(fresh.slides)
+            ? (fresh.slides as unknown as Slide[])
+            : [],
+          lastModified: fresh.last_modified,
+        }
+      }
+    }
+
+    const { data, error } = await api
+      .presentations({ id: presentation.public_id })
+      .patch({ slides }, { headers: await getAuthHeaders() })
+
+    if (error || !data) throw new Error("Cloud write failed")
+
+    // Seed the cache with the authoritative post-write state so the editor's
+    // cloud baseline matches cloud before the refetch reconciles.
+    queryClient.setQueryData<typeof presentation>(
+      ["presentation", id],
+      (old) =>
+        old
+          ? {
+              ...old,
+              slides: slides as unknown as typeof old.slides,
+              slide_count: data.slide_count,
+              last_modified: data.last_modified,
+            }
+          : old,
+    )
+    await queryClient.refetchQueries({ queryKey: ["presentation", id] })
+    await queryClient.invalidateQueries({ queryKey: ["presentations"] })
+
+    // Cloud stores the pushed slides verbatim; its returned `last_modified`
+    // is the new sync point.
+    return { status: "saved", slides, lastModified: data.last_modified }
+  }
+
   return (
-    <PresentationCanvas
-      initialCloudSlides={cloudSlides}
-      onCloudWrite={async (slides) => {
-        const { error } = await api
-          .presentations({ id: presentation.public_id })
-          .patch({ slides }, { headers: await getAuthHeaders() })
-
-        if (error) throw new Error("Cloud write failed")
-
-        await queryClient.invalidateQueries({
-          queryKey: ["presentation", presentation.public_id],
-        })
-        await queryClient.invalidateQueries({ queryKey: ["presentations"] })
-      }}
-      presentationId={presentation.public_id}
-      title={presentation.title}
-      onExitToDashboard={() => void navigate({ to: "/presentations" })}
-    />
+    <>
+      <CloudConflictDialog
+        open={conflict !== null}
+        onChoice={resolveConflict}
+      />
+      <PresentationCanvas
+        initialCloudSlides={cloudSlides}
+        cloudLastModified={presentation.last_modified}
+        onCloudWrite={handleCloudWrite}
+        presentationId={presentation.public_id}
+        title={presentation.title}
+        onExitToDashboard={() => void navigate({ to: "/presentations" })}
+      />
+    </>
   )
 }
