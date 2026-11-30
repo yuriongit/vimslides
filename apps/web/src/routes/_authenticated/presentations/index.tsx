@@ -14,9 +14,14 @@ import { PresentationsList } from "@/components/services/presentations/home/pres
 import { Loading } from "@/components/ui/loading"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { MINUTE } from "@/constants/constants"
+import {
+  clearPresentationConflict,
+  clearPresentationDirty,
+} from "@/hooks/use-dirty-presentations"
 import { usePresentationsOrder } from "@/hooks/use-presentations-order"
 import { getAuthHeaders } from "@/lib/auth/get-auth-headers"
 import { api } from "@/lib/clients/api/api.client"
+import { removePresentationDraft } from "@/lib/presentation-draft"
 import type { ImportedPresentationData } from "@/lib/presentation-import"
 
 export const Route = createFileRoute("/_authenticated/presentations/")({
@@ -106,7 +111,11 @@ function Presentations() {
       )
       if (error) throw error
     },
-    onSuccess: () => {
+    onSuccess: (_data, id) => {
+      // The presentation is gone: drop its local copy and sync flags.
+      removePresentationDraft(id)
+      clearPresentationDirty(id)
+      clearPresentationConflict(id)
       // Invalidate and refetch
       queryClient.invalidateQueries({ queryKey: ["presentations"] })
     },
