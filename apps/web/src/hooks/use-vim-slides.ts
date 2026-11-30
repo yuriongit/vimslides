@@ -8,6 +8,7 @@ import {
   isImageBox,
   isTextBox,
   normalizeSlides,
+  type PresentationDraft,
   type Slide,
   type TextAlign,
   type TextBox,
@@ -18,6 +19,11 @@ import {
   clearPresentationDirty,
   setPresentationDirty,
 } from "@/hooks/use-dirty-presentations"
+import {
+  readPresentationDraft,
+  removePresentationDraft,
+  writePresentationDraft,
+} from "@/lib/presentation-draft"
 import { downloadPresentationSlides } from "@/lib/presentation-export"
 export const LOGICAL_WIDTH = 960
 export const LOGICAL_HEIGHT = 540
@@ -63,6 +69,8 @@ export type CloudWriteResult =
   | { status: "saved"; slides: Slide[]; lastModified: string }
   | { status: "reloaded"; slides: Slide[]; lastModified: string }
   | { status: "cancelled" }
+/** User's choice when a local save exceeds the local-storage size limit. */
+export type LocalSaveChoice = "file" | "cloud" | "cancel"
 interface UseVimSlidesOptions {
   presentationId: string
   initialTitle?: string
@@ -72,6 +80,8 @@ interface UseVimSlidesOptions {
     slides: Slide[],
     base: CloudWriteBase,
   ) => Promise<CloudWriteResult>
+  /** Called by `:wl` when slides exceed the local-storage size limit. */
+  onLocalSaveTooLarge?: () => Promise<LocalSaveChoice>
   onExitToDashboard?: () => void
 }
 const MODIFIER_KEYS = new Set([
@@ -691,19 +701,22 @@ export function useVimSlides({
   cloudSlides,
   cloudLastModified,
   onCloudWrite,
+  onLocalSaveTooLarge,
   onExitToDashboard,
 }: UseVimSlidesOptions) {
   // Cloud `last_modified` at the moment local last synced (loaded/saved) with
   // cloud. Cloud is authoritative: writes that base on anything else are stale
   // and must not silently overwrite cloud.
   const syncedLastModifiedRef = useRef<string | null>(cloudLastModified ?? null)
-  const [slides, setSlidesState] = useState<Slide[]>(() =>
-    normalizeSlides(
+  const [slides, setSlidesState] = useState<Slide[]>(() => {
+    const draft = readPresentationDraft(presentationId)
+    if (draft) return normalizeSlides(draft.slides)
+    return normalizeSlides(
       cloudSlides && cloudSlides.length > 0
         ? cloudSlides
         : [createEmptySlide()],
-    ),
-  )
+    )
+  })
   const normalizedCloudSlides = useMemo(
     () => (cloudSlides ? normalizeSlides(cloudSlides) : null),
     [cloudSlides],
@@ -768,17 +781,27 @@ export function useVimSlides({
     setSlides,
   ])
   // Report per-presentation dirty state (local differs from last synced cloud
-  // state) to the shared registry consumed by the presentations list. Local
-  // copies live only in memory: leaving the editor drops them.
+  // state) to the shared registry consumed by the presentations list. Drafts
+  // persist locally (under the size limit), so the state survives reloads.
   useEffect(() => {
     setPresentationDirty(presentationId, hasUnsavedChanges, {
       lastModified: syncedLastModifiedRef.current,
     })
-    return () => {
-      clearPresentationDirty(presentationId)
-      clearPresentationConflict(presentationId)
-    }
   }, [hasUnsavedChanges, presentationId])
+  // Persist the local draft, including the cloud sync point it is based on.
+  const buildDraft = useCallback(
+    (currentSlides: Slide[]): PresentationDraft => {
+      return {
+        id: presentationId,
+        title: initialTitle,
+        slides: currentSlides,
+        updatedAt: Date.now(),
+        lastModified: syncedLastModifiedRef.current,
+      }
+    },
+    [initialTitle, presentationId],
+  )
+  const draftSizeWarnedRef = useRef(false)
   // Ref mirror of dirty state for synchronous checks (navigation guards must
   // not see a stale value right after a save in the same tick).
   const hasUnsavedChangesRef = useRef(false)
@@ -837,6 +860,19 @@ export function useVimSlides({
     setStatusMessage(msg)
     setIsErrorStatus(isError)
   }, [])
+  // Persist the local draft, including the cloud sync point it is based on.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: lastSavedSnapshot is an intentional trigger — a save that keeps slides identical must still refresh the draft's cloud sync point
+  useEffect(() => {
+    const saved = writePresentationDraft(buildDraft(slides))
+    if (!saved && !draftSizeWarnedRef.current) {
+      draftSizeWarnedRef.current = true
+      showStatus(
+        "Draft exceeds the 4 MB local-storage limit; not saved locally",
+        true,
+      )
+    }
+    if (saved) draftSizeWarnedRef.current = false
+  }, [buildDraft, lastSavedSnapshot, showStatus, slides])
   useEffect(() => {
     if (!currentSlide) return
     const exists = currentSlide.boxes.some((b) => b.id === selectedBoxId)
@@ -899,6 +935,7 @@ export function useVimSlides({
     [applyCloudState, onCloudWrite, showStatus],
   )
   const discardLocalChanges = useCallback(() => {
+    removePresentationDraft(presentationId)
     clearPresentationDirty(presentationId)
     clearPresentationConflict(presentationId)
     hasUnsavedChangesRef.current = false
@@ -1508,17 +1545,44 @@ export function useVimSlides({
           }
           case "wl":
           case "wlocal": {
-            // Local save: download the slides in the exact JSON structure of
-            // the database `slides` column. No cloud call; the presentation
-            // stays dirty relative to cloud.
-            const file = downloadPresentationSlides(
-              initialTitle,
-              slidesRef.current,
-            )
-            if (file) {
-              showStatus(`"${initialTitle}" written to ${file} (local only)`)
+            // Local save: persist the draft to localStorage (under the
+            // 4 MB limit). No cloud call; the presentation stays dirty
+            // relative to cloud.
+            if (writePresentationDraft(buildDraft(slidesRef.current))) {
+              showStatus(
+                `"${initialTitle}" ${slidesRef.current.length} slides saved locally`,
+              )
+            } else if (onLocalSaveTooLarge) {
+              const choice = await onLocalSaveTooLarge()
+              if (choice === "file") {
+                const file = downloadPresentationSlides(
+                  initialTitle,
+                  slidesRef.current,
+                )
+                if (file) {
+                  showStatus(
+                    `"${initialTitle}" written to ${file} (local file)`,
+                  )
+                } else {
+                  showStatus("E212: Can't write presentation to file", true)
+                }
+              } else if (choice === "cloud") {
+                const outcome = await writeToCloud(false)
+                if (outcome === "saved") {
+                  showStatus(
+                    `"${initialTitle}" ${slidesRef.current.length} slides written to cloud`,
+                  )
+                } else if (outcome === "reloaded") {
+                  showStatus("Loaded cloud copy (local changes discarded)")
+                }
+              } else {
+                showStatus("Save cancelled (changes kept locally)")
+              }
             } else {
-              showStatus("E212: Can't write presentation to file", true)
+              showStatus(
+                "E212: Draft exceeds the 4 MB local-storage limit",
+                true,
+              )
             }
             break
           }
@@ -1526,7 +1590,12 @@ export function useVimSlides({
           case "wq!":
           case "Wq":
           case "Wq!": {
-            const outcome = await writeToCloud(cmd.endsWith("!"))
+            const force = cmd.endsWith("!")
+            if (!hasUnsavedChanges && !force) {
+              showStatus("Nothing to save (presentation matches cloud)", true)
+              break
+            }
+            const outcome = await writeToCloud(force)
             if (outcome === "saved") {
               showStatus("Written. Leaving presentation...")
               onExitToDashboard?.()
@@ -1570,8 +1639,25 @@ export function useVimSlides({
             break
           }
           case "export": {
-            showStatus("Preparing PDF export...")
-            window.print()
+            const format = arg.trim().toLowerCase()
+            if (format === "raw") {
+              // Download the slides in the exact JSON structure of the
+              // database `slides` column.
+              const file = downloadPresentationSlides(
+                initialTitle,
+                slidesRef.current,
+              )
+              if (file) {
+                showStatus(`"${initialTitle}" written to ${file} (local file)`)
+              } else {
+                showStatus("E212: Can't write presentation to file", true)
+              }
+            } else if (format === "pdf") {
+              showStatus("Preparing PDF export...")
+              window.print()
+            } else {
+              showStatus("Usage: :export raw|pdf", true)
+            }
             break
           }
           case "img":
@@ -1808,6 +1894,7 @@ export function useVimSlides({
       activeSlideIndex,
       addImageBox,
       addSlide,
+      buildDraft,
       changeBoxStackOrder,
       commitSlides,
       deleteSlide,
@@ -1819,6 +1906,7 @@ export function useVimSlides({
       isPresenting,
       moveSlideTo,
       onExitToDashboard,
+      onLocalSaveTooLarge,
       redo,
       reorderSlide,
       runSearch,

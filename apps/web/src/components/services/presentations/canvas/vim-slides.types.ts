@@ -67,3 +67,11 @@ export interface Slide {
   boxes: CanvasBox[]
   background?: string
 }
+export interface PresentationDraft {
+  id: string
+  title: string
+  slides: Slide[]
+  updatedAt: number
+  /** Cloud `last_modified` the draft was last in sync with. */
+  lastModified?: string | null
+}

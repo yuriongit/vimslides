@@ -37,10 +37,12 @@ import {
   type CloudWriteResult,
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
+  type LocalSaveChoice,
   useVimSlides,
   type WhichKeyState,
 } from "@/hooks/use-vim-slides"
 import { cn } from "@/lib/utils"
+import { LocalSaveUnavailableDialog } from "./local-save-dialog"
 import { UnsavedChangesDialog } from "./unsaved-changes-dialog"
 import {
   type CanvasBox,
@@ -223,6 +225,17 @@ export function PresentationCanvas({
   onCloudWrite,
   onExitToDashboard,
 }: PresentationCanvasProps) {
+  // Choice resolver for a `:wl` that exceeds the local-storage size limit.
+  const [localSaveChoice, setLocalSaveChoice] = useState<
+    ((choice: LocalSaveChoice) => void) | null
+  >(null)
+  const requestLocalSaveChoice = useCallback(
+    () =>
+      new Promise<LocalSaveChoice>((resolve) => {
+        setLocalSaveChoice(() => resolve)
+      }),
+    [],
+  )
   const {
     slides,
     currentSlide,
@@ -266,6 +279,7 @@ export function PresentationCanvas({
     cloudSlides: initialCloudSlides,
     cloudLastModified,
     onCloudWrite,
+    onLocalSaveTooLarge: requestLocalSaveChoice,
     onExitToDashboard: () => requestExitRef.current(),
   })
   // Unsaved-changes gate: intercepts any exit that would discard local edits
@@ -464,6 +478,13 @@ export function PresentationCanvas({
         onSave={() => void handleSaveAndContinue()}
         onDiscard={handleDiscardAndContinue}
         onCancel={handleCancelLeave}
+      />
+      <LocalSaveUnavailableDialog
+        open={localSaveChoice !== null}
+        onChoice={(choice) => {
+          localSaveChoice?.(choice)
+          setLocalSaveChoice(null)
+        }}
       />
       <main className="h-[85dvh] w-full text-foreground print:hidden">
         <style>{`
@@ -930,7 +951,7 @@ export function PresentationCanvas({
                 />
               )}
               <div className="z-10 flex items-center justify-between border-t border-border bg-secondary px-3 py-1.5 backdrop-blur-md">
-                <div className="flex items-center gap-2 font-mono text-xs font-medium">
+                <div className="flex items-center gap-2 text-xs font-medium">
                   <ModeBadge mode={mode} />
                   <ScopeBadge scope={scope} />
                   {hasUnsavedChanges && (
@@ -938,14 +959,15 @@ export function PresentationCanvas({
                       className={cn(
                         "rounded border px-1.5 py-0.5 text-xs font-medium",
                         "border-chart-2/30 bg-chart-2/15 text-chart-2",
+                        "uppercase",
                       )}
                       title="Unsaved local draft (:w to write to cloud)"
                     >
-                      dirty
+                      Dirty
                     </span>
                   )}
                   {mode === "COMMAND" ? (
-                    <span className="text-foreground font-semibold">
+                    <span className="text-foreground font-semibold font-mono">
                       :{commandBuffer}█
                     </span>
                   ) : (

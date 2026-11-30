@@ -48,8 +48,9 @@ only from the root. There is no test suite configured.
   aligned with `apps/api` and `@vss/shared`.
 - `_authenticated.tsx` guards routes with `supabase.auth.getSession()` and exposes `user` through
   route context.
-- Local copies live in memory only (no `localStorage` for presentation data); `:wl` downloads the
-  slides as JSON. Cloud writes are explicit via ex commands such as `:w`, `:wq`, and `:x`.
+- Local drafts persist to `localStorage` only when under 4 MB (`MAX_LOCAL_DRAFT_BYTES`); oversized
+  `:wl` offers file export or cloud sync. `:export raw` downloads the slides JSON, `:export pdf`
+  prints. Cloud writes are explicit via ex commands such as `:w`, `:wq`, and `:x`.
 
 ## shadcn
 

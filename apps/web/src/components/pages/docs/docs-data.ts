@@ -207,10 +207,10 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
             type: "steps",
             items: [
               {
-                title: "Local Edits Stay Dirty",
+                title: "Auto-Saved Local Drafts",
                 detail:
-                  "Edits live in memory and mark the status bar and presentations list as dirty; cloud stays authoritative and is never overwritten silently.",
-                keys: ["[+]"],
+                  "Edits persist to localStorage (under 4 MB) and mark the status bar and presentations list as dirty; cloud stays authoritative and is never overwritten silently.",
+                keys: ["Dirty"],
               },
               {
                 title: "Commit to Cloud",
@@ -219,10 +219,17 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
                 keys: [":w", ":wq", "ZZ"],
               },
               {
-                title: "Save Locally, Discard, or Present",
+                title: "Save Locally, Export, Discard, or Present",
                 detail:
-                  "Download the slides as JSON without touching the cloud, force-quit without saving, enter fullscreen presenter mode, or print to landscape PDF.",
-                keys: [":wl", ":q!", "ZQ", ":present", ":export"],
+                  "Save the draft locally, download the slides as JSON, force-quit without saving, enter fullscreen presenter mode, or print to landscape PDF.",
+                keys: [
+                  ":wl",
+                  ":export raw",
+                  ":export pdf",
+                  ":q!",
+                  "ZQ",
+                  ":present",
+                ],
               },
             ],
           },
@@ -376,7 +383,7 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               [
                 ":wq",
                 "ZZ",
-                "Write slides to cloud and return to /presentations",
+                "Write slides to cloud and return to /presentations (errors if there is nothing to save)",
               ],
               [
                 ":x",
@@ -400,8 +407,18 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               ],
               [":present", "none", "Launch fullscreen presenter overlay"],
               [
-                ":export",
+                ":wl",
+                ":wlocal",
+                "Save the draft locally (under 4 MB); oversized presentations offer file export or cloud sync",
+              ],
+              [
+                ":export raw",
                 "none",
+                "Download the slides as a Vim Slides JSON file",
+              ],
+              [
+                ":export pdf",
+                ":export",
                 "Open browser print dialog formatted for landscape slide-per-page PDF",
               ],
             ],

@@ -1,4 +1,4 @@
-import { TrashIcon } from "@hugeicons/core-free-icons"
+import { Ellipsis, TrashIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Pencil } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
@@ -21,9 +21,9 @@ export function PresentationActionsDropdown({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className={buttonVariants({ size: "xs", variant: "secondary" })}
+        className={buttonVariants({ size: "icon-sm", variant: "ghost" })}
       >
-        Actions
+        <HugeiconsIcon icon={Ellipsis} />
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-full">
         <DropdownMenuGroup>

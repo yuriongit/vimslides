@@ -84,22 +84,12 @@ function PresentationStatusBadge({ id }: { id: string }) {
   const conflict = usePresentationConflict(id)
   const dirty = usePresentationDirty(id)
   if (conflict) {
-    return (
-      <Badge
-        variant="outline"
-        className="border-destructive/30 bg-destructive/10 text-destructive"
-      >
-        conflict
-      </Badge>
-    )
+    return <Badge variant="destructive">Conflict</Badge>
   }
   if (!dirty) return null
   return (
-    <Badge
-      variant="outline"
-      className="border-chart-2/30 bg-chart-2/15 text-chart-2"
-    >
-      dirty
+    <Badge variant="secondary" className="bg-chart-2/15 text-chart-2">
+      Dirty
     </Badge>
   )
 }
@@ -120,8 +110,8 @@ function ImportMenu({
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger render={trigger} />
       <DropdownMenuContent align="end" className="w-72">
-        <DropdownMenuLabel>Import from</DropdownMenuLabel>
         <DropdownMenuGroup>
+          <DropdownMenuLabel>Import from</DropdownMenuLabel>
           {IMPORT_SOURCES.map((source) => (
             <DropdownMenuItem key={source.id} onClick={() => onPick(source)}>
               <div className="flex min-w-0 flex-col gap-0.5">
@@ -422,22 +412,24 @@ export function PresentationsList({
                       />
                     </ItemHeader>
                     <ItemContent className="pt-4">
-                      <ItemTitle className="flex">
-                        <span className="truncate">{p.title}</span>
-                        <PresentationStatusBadge id={p.public_id} />
-                      </ItemTitle>
+                      <ItemTitle>{p.title}</ItemTitle>
                       <ItemDescription>
                         {p.description ?? "N/A"}
                       </ItemDescription>
                     </ItemContent>
                   </Link>
                   <Separator />
-                  <ItemActions>
-                    <PresentationActionsDropdown
-                      onDelete={() => requestDelete(p)}
-                      onEdit={() => openUpdatePresentation(p)}
-                    />
-                  </ItemActions>
+                  <div
+                    className={`flex justify-end gap-2 min-w-full items-center`}
+                  >
+                    <PresentationStatusBadge id={p.public_id} />
+                    <ItemActions>
+                      <PresentationActionsDropdown
+                        onDelete={() => requestDelete(p)}
+                        onEdit={() => openUpdatePresentation(p)}
+                      />
+                    </ItemActions>
+                  </div>
                 </Item>
               ) : (
                 <Item
@@ -453,8 +445,8 @@ export function PresentationsList({
                     aria-label={`Open ${p.title}`}
                   >
                     <ItemContent className="min-w-0 flex-1">
-                      <ItemTitle className="flex truncate">
-                        <span className="truncate">{p.title}</span>
+                      <ItemTitle>
+                        {p.title}
                         <PresentationStatusBadge id={p.public_id} />
                       </ItemTitle>
                       <ItemDescription className="truncate">
@@ -496,20 +488,20 @@ export function PresentationsList({
               onOpenChange={setOpen}
               onSubmit={createPresentation}
             />
-            <Button variant="ghost">
-              {}
-              <RefreshCcwIcon />
-            </Button>
             <ImportMenu
               open={importOpen}
               onOpenChange={setImportOpen}
               onPick={runImport}
               trigger={
-                <Button variant="ghost">
+                <Button variant="outline" size={"sm"}>
                   <FileUpIcon /> Import
                 </Button>
               }
             />
+            <Button variant="ghost">
+              {}
+              <RefreshCcwIcon />
+            </Button>
           </EmptyContent>
           <Button
             variant="link"
