@@ -43,13 +43,20 @@ export function LocalSaveUnavailableDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel onClick={() => onChoice("cancel")}>
-            Cancel (Esc)
+            Cancel
+            <span className="ml-0.5 px-0.5 py-0.5 font-mono text-xs font-medium text-muted-foreground">
+              Esc
+            </span>
           </AlertDialogCancel>
-          <AlertDialogAction variant="outline" onClick={() => onChoice("file")}>
-            Save as file (F)
+          <AlertDialogAction
+            variant="outline"
+            shortcut="F"
+            onClick={() => onChoice("file")}
+          >
+            Save as file
           </AlertDialogAction>
-          <AlertDialogAction onClick={() => onChoice("cloud")}>
-            Sync to cloud (S)
+          <AlertDialogAction shortcut="S" onClick={() => onChoice("cloud")}>
+            Sync to cloud
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

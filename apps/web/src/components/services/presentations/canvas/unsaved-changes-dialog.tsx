@@ -47,11 +47,18 @@ export function UnsavedChangesDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel onClick={onCancel}>Cancel (Esc)</AlertDialogCancel>
-          <AlertDialogAction variant="outline" onClick={onDiscard}>
-            Discard (D)
+          <AlertDialogCancel onClick={onCancel}>
+            Cancel
+            <span className="ml-0.5 px-0.5 py-0.5 font-mono text-xs font-medium text-muted-foreground">
+              Esc
+            </span>
+          </AlertDialogCancel>
+          <AlertDialogAction variant="outline" shortcut="D" onClick={onDiscard}>
+            Discard
           </AlertDialogAction>
-          <AlertDialogAction onClick={onSave}>Save (S)</AlertDialogAction>
+          <AlertDialogAction shortcut="S" onClick={onSave}>
+            Save
+          </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

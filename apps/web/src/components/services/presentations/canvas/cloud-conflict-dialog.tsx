@@ -51,16 +51,20 @@ export function CloudConflictDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel onClick={() => onChoice("cancel")}>
-            Cancel (Esc)
+            Cancel
+            <span className="ml-0.5 px-0.5 py-0.5 font-mono text-xs font-medium text-muted-foreground">
+              Esc
+            </span>
           </AlertDialogCancel>
           <AlertDialogAction
             variant="outline"
+            shortcut="L"
             onClick={() => onChoice("reload")}
           >
-            Load cloud copy (L)
+            Load cloud copy
           </AlertDialogAction>
-          <AlertDialogAction onClick={() => onChoice("overwrite")}>
-            Overwrite cloud (O)
+          <AlertDialogAction shortcut="O" onClick={() => onChoice("overwrite")}>
+            Overwrite cloud
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
