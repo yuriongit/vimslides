@@ -216,7 +216,7 @@ export function PresentationsList({
   onOrderChange: (order: PresentationOrderBy) => void
   createFn: UseMutateAsyncFunction<PresentationId, Error, PresentationInsert>
   importFn: UseMutateAsyncFunction<
-    PresentationId,
+    { publicId: PresentationId; published: boolean },
     Error,
     ImportedPresentationData
   >
@@ -330,7 +330,10 @@ export function PresentationsList({
         title: "Import failed",
         description: errorMessage(err),
       }),
-      success: `Imported "${imported.title}"`,
+      success: ({ published }) =>
+        published
+          ? `Imported "${imported.title}" and published to cloud`
+          : `Imported "${imported.title}" (saved locally, :w to publish)`,
     })
   }
   // Single handler shared by the order button and the `:order` command.

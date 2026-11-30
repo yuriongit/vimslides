@@ -424,7 +424,7 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               [
                 ":import",
                 ":import <source>",
-                "Open an import source directly (falls back to the import menu for multiple sources or no match)",
+                "Open an import source directly (slides are saved locally and publish to cloud with :w)",
               ],
             ],
           },

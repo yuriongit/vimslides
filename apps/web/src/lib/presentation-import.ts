@@ -115,7 +115,7 @@ function titleFromFileName(fileName: string): string {
 const localFileImportSource: ImportSource = {
   id: "local-json",
   label: "Import local Vim Slides presentation",
-  description: "Choose a .json file saved with :wl",
+  description: "Choose a .json file — slides stay local until :w",
   run: async () => {
     const file = await pickJsonFile()
     if (!file) return null

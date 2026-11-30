@@ -21,7 +21,10 @@ import {
 import { usePresentationsOrder } from "@/hooks/use-presentations-order"
 import { getAuthHeaders } from "@/lib/auth/get-auth-headers"
 import { api } from "@/lib/clients/api/api.client"
-import { removePresentationDraft } from "@/lib/presentation-draft"
+import {
+  removePresentationDraft,
+  writePresentationDraft,
+} from "@/lib/presentation-draft"
 import type { ImportedPresentationData } from "@/lib/presentation-import"
 
 export const Route = createFileRoute("/_authenticated/presentations/")({
@@ -73,8 +76,10 @@ function Presentations() {
       })
     },
   })
-  // Import: create the presentation (clean baseline) and immediately save the
-  // imported slides to cloud, so it behaves like one opened from cloud.
+  // Import is local-first: create the cloud shell (title + default slides),
+  // save the imported slides only to this device's local draft, and let
+  // `:w` publish them to cloud. If the slides exceed the local budget the
+  // import falls back to publishing to cloud so no data is lost.
   const presentationImportMutation = useMutation({
     mutationFn: async (imported: ImportedPresentationData) => {
       const authHeaders = await getAuthHeaders()
@@ -86,19 +91,31 @@ function Presentations() {
       if (createError || !created) {
         throw new Error("Failed to create presentation")
       }
-      const { error: slidesError } = await api
-        .presentations({ id: created.public_id })
-        .patch({ slides: imported.slides }, { headers: await getAuthHeaders() })
-      if (slidesError) {
-        throw new Error("Failed to save imported slides")
+      const savedLocally = writePresentationDraft({
+        id: created.public_id,
+        title: imported.title,
+        slides: imported.slides,
+        updatedAt: Date.now(),
+        lastModified: created.last_modified,
+      })
+      if (!savedLocally) {
+        const { error: slidesError } = await api
+          .presentations({ id: created.public_id })
+          .patch(
+            { slides: imported.slides },
+            { headers: await getAuthHeaders() },
+          )
+        if (slidesError) {
+          throw new Error("Failed to save imported slides")
+        }
       }
-      return created.public_id
+      return { publicId: created.public_id, published: !savedLocally }
     },
-    onSuccess: (id) => {
+    onSuccess: ({ publicId }) => {
       queryClient.invalidateQueries({ queryKey: ["presentations"] })
       void navigate({
         to: "/presentations/$id",
-        params: { id: String(id) },
+        params: { id: String(publicId) },
       })
     },
   })
