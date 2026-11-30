@@ -65,11 +65,7 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { toast } from "@/components/ui/toast"
-import {
-  usePresentationConflict,
-  usePresentationDirty,
-  usePresentationSavedLocally,
-} from "@/hooks/use-dirty-presentations"
+import { usePresentationLocalCopy } from "@/hooks/use-presentation-local-copy"
 import { usePresentationsLayout } from "@/hooks/use-presentations-layout"
 import type { ImportedPresentationData } from "@/lib/presentation-import"
 import { IMPORT_SOURCES, type ImportSource } from "@/lib/presentation-import"
@@ -78,14 +74,26 @@ import { errorMessage } from "@/utils/error-messages"
 import { formatDate } from "@/utils/format-date"
 
 /**
- * Per-item sync status: "conflict" when a dirty local copy's cloud copy also
- * changed since its last sync, "dirty" for plain unsaved local edits.
+ * Per-item sync status, derived from the persisted `:wl` draft vs the cloud
+ * row (durable inputs, so it survives refreshes): "conflict" when both the
+ * local copy and the cloud record changed since the draft's cloud sync
+ * point, "dirty" for plain divergence.
  */
-function PresentationStatusBadge({ id }: { id: string }) {
-  const conflict = usePresentationConflict(id)
-  const dirty = usePresentationDirty(id)
+function PresentationStatusBadge({
+  presentation,
+}: {
+  presentation: Presentation
+}) {
+  const { dirty, conflict } = usePresentationLocalCopy(presentation)
   if (conflict) {
-    return <Badge variant="destructive">Conflict</Badge>
+    return (
+      <Badge
+        variant="destructive"
+        title="Both your local copy and the cloud record changed since the last sync. Writing either way loses work — open it and :w to resolve."
+      >
+        Conflict
+      </Badge>
+    )
   }
   if (!dirty) return null
   return (
@@ -95,14 +103,48 @@ function PresentationStatusBadge({ id }: { id: string }) {
   )
 }
 
-/** Per-item indicator: the draft is persisted in local storage. */
-function PresentationLocalBadge({ id }: { id: string }) {
-  const saved = usePresentationSavedLocally(id)
-  if (!saved) return null
+/** Per-item indicator: a saved local copy (`:wl` draft) exists on this device. */
+function PresentationLocalBadge({
+  presentation,
+}: {
+  presentation: Presentation
+}) {
+  const { savedLocally } = usePresentationLocalCopy(presentation)
+  if (!savedLocally) return null
   return (
-    <Badge variant="outline" className="bg-chart-3/15 text-chart-3">
+    <Badge
+      variant="outline"
+      className="bg-chart-3/15 text-chart-3"
+      title="A local copy of this presentation is saved on this device (:wl)."
+    >
       Local
     </Badge>
+  )
+}
+
+/**
+ * Cloud "Modified" date. On items with a local copy it is struck through:
+ * the date describes the cloud record, not the local save.
+ */
+function PresentationModifiedDate({
+  presentation,
+}: {
+  presentation: Presentation
+}) {
+  const { savedLocally } = usePresentationLocalCopy(presentation)
+  return (
+    <span
+      className={`text-xs ${savedLocally ? "line-through" : ""}`}
+      title={
+        savedLocally
+          ? "Last modified on the cloud record — this date is not your local copy, which is saved on this device."
+          : undefined
+      }
+    >
+      {presentation.last_modified
+        ? `Modified: ${formatDate(presentation.last_modified)}`
+        : "N/A"}
+    </span>
   )
 }
 
@@ -457,8 +499,8 @@ export function PresentationsList({
                   <div
                     className={`flex justify-end gap-2 min-w-full items-center`}
                   >
-                    <PresentationLocalBadge id={p.public_id} />
-                    <PresentationStatusBadge id={p.public_id} />
+                    <PresentationLocalBadge presentation={p} />
+                    <PresentationStatusBadge presentation={p} />
                     <ItemActions>
                       <PresentationActionsDropdown
                         onDelete={() => requestDelete(p)}
@@ -487,14 +529,10 @@ export function PresentationsList({
                       </ItemDescription>
                     </ItemContent>
                     <div className="flex shrink-0 items-center gap-2.5 text-xs text-muted-foreground">
-                      <PresentationStatusBadge id={p.public_id} />
-                      <PresentationLocalBadge id={p.public_id} />
+                      <PresentationStatusBadge presentation={p} />
+                      <PresentationLocalBadge presentation={p} />
                       <Separator orientation="vertical" />
-                      <span className="text-xs">
-                        {p.last_modified
-                          ? `Modified: ${formatDate(p.last_modified)}`
-                          : "N/A"}
-                      </span>
+                      <PresentationModifiedDate presentation={p} />
                     </div>
                   </Link>
                   <ItemActions>
