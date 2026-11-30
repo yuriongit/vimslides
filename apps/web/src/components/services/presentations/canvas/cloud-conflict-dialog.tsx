@@ -8,6 +8,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { useDialogKeyCommands } from "@/hooks/use-dialog-key-commands"
 import type { CloudConflictChoice } from "@/hooks/use-vim-slides"
 import { formatDate } from "@/utils/format-date"
 
@@ -23,6 +24,11 @@ export function CloudConflictDialog({
   cloudLastModified,
   onChoice,
 }: CloudConflictDialogProps) {
+  // o = overwrite cloud, l = load cloud copy, Esc = cancel.
+  useDialogKeyCommands(open, {
+    o: () => onChoice("overwrite"),
+    l: () => onChoice("reload"),
+  })
   return (
     <AlertDialog
       open={open}
@@ -37,20 +43,24 @@ export function CloudConflictDialog({
             The cloud copy was modified
             {cloudLastModified ? ` at ${formatDate(cloudLastModified)}` : ""}{" "}
             since your last sync. Saving now would overwrite it.
+            <br />
+            <br />
+            Additionally, loading the cloud copy would overwrite your local
+            changes.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel onClick={() => onChoice("cancel")}>
-            Cancel
+            Cancel (Esc)
           </AlertDialogCancel>
           <AlertDialogAction
             variant="outline"
             onClick={() => onChoice("reload")}
           >
-            Load cloud copy
+            Load cloud copy (L)
           </AlertDialogAction>
           <AlertDialogAction onClick={() => onChoice("overwrite")}>
-            Overwrite cloud
+            Overwrite cloud (O)
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

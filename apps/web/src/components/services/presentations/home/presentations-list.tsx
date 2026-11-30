@@ -99,7 +99,11 @@ function PresentationStatusBadge({ id }: { id: string }) {
 function PresentationLocalBadge({ id }: { id: string }) {
   const saved = usePresentationSavedLocally(id)
   if (!saved) return null
-  return <Badge variant="outline">Local</Badge>
+  return (
+    <Badge variant="outline" className="bg-chart-3/15 text-chart-3">
+      Local
+    </Badge>
+  )
 }
 
 /** Extensible import menu: renders one item per registered import source. */
@@ -476,17 +480,16 @@ export function PresentationsList({
                     className="flex min-w-0 flex-1 items-center justify-between gap-4 rounded-md"
                     aria-label={`Open ${p.title}`}
                   >
-                    <ItemContent className="min-w-0 flex-1">
-                      <ItemTitle>
-                        {p.title}
-                        <PresentationLocalBadge id={p.public_id} />
-                        <PresentationStatusBadge id={p.public_id} />
-                      </ItemTitle>
+                    <ItemContent>
+                      <ItemTitle>{p.title}</ItemTitle>
                       <ItemDescription className="truncate">
                         {p.description ?? "N/A"}
                       </ItemDescription>
                     </ItemContent>
-                    <div className="flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
+                    <div className="flex shrink-0 items-center gap-2.5 text-xs text-muted-foreground">
+                      <PresentationStatusBadge id={p.public_id} />
+                      <PresentationLocalBadge id={p.public_id} />
+                      <Separator orientation="vertical" />
                       <span className="text-xs">
                         {p.last_modified
                           ? `Modified: ${formatDate(p.last_modified)}`

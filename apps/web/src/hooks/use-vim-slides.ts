@@ -860,9 +860,14 @@ export function useVimSlides({
     setStatusMessage(msg)
     setIsErrorStatus(isError)
   }, [])
-  // Persist the local draft, including the cloud sync point it is based on.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: lastSavedSnapshot is an intentional trigger — a save that keeps slides identical must still refresh the draft's cloud sync point
+  // Persist the local draft while dirty (including the cloud sync point it
+  // is based on). A clean presentation has no divergent local copy, so its
+  // draft is dropped — cloud state is identical, nothing to resurrect.
   useEffect(() => {
+    if (!hasUnsavedChanges) {
+      removePresentationDraft(presentationId)
+      return
+    }
     const saved = writePresentationDraft(buildDraft(slides))
     if (!saved && !draftSizeWarnedRef.current) {
       draftSizeWarnedRef.current = true
@@ -872,7 +877,7 @@ export function useVimSlides({
       )
     }
     if (saved) draftSizeWarnedRef.current = false
-  }, [buildDraft, lastSavedSnapshot, showStatus, slides])
+  }, [buildDraft, hasUnsavedChanges, presentationId, showStatus, slides])
   useEffect(() => {
     if (!currentSlide) return
     const exists = currentSlide.boxes.some((b) => b.id === selectedBoxId)
@@ -1932,6 +1937,14 @@ export function useVimSlides({
     }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (MODIFIER_KEYS.has(e.key)) return
+      // Modal dialogs own the keyboard (their own key commands); never feed
+      // those keys to the vim editor behind them.
+      if (
+        e.target instanceof HTMLElement
+        && e.target.closest("[role='dialog'], [role='alertdialog']")
+      ) {
+        return
+      }
       if (
         mode !== "INSERT"
         && (e.target instanceof HTMLInputElement

@@ -1,4 +1,3 @@
-import { useEffect } from "react"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -9,6 +8,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { useDialogKeyCommands } from "@/hooks/use-dialog-key-commands"
 import type { LocalSaveChoice } from "@/hooks/use-vim-slides"
 
 interface LocalSaveUnavailableDialogProps {
@@ -21,23 +21,11 @@ export function LocalSaveUnavailableDialog({
   open,
   onChoice,
 }: LocalSaveUnavailableDialogProps) {
-  // Answerable from the keyboard: f = save as file, s = sync to cloud,
-  // Esc = cancel (built into the alert dialog).
-  useEffect(() => {
-    if (!open) return
-    const handleKeyDown = (event: KeyboardEvent) => {
-      const key = event.key.toLowerCase()
-      if (key === "f") {
-        event.preventDefault()
-        onChoice("file")
-      } else if (key === "s") {
-        event.preventDefault()
-        onChoice("cloud")
-      }
-    }
-    document.addEventListener("keydown", handleKeyDown)
-    return () => document.removeEventListener("keydown", handleKeyDown)
-  }, [onChoice, open])
+  // f = save as file, s = sync to cloud, Esc = cancel.
+  useDialogKeyCommands(open, {
+    f: () => onChoice("file"),
+    s: () => onChoice("cloud"),
+  })
   return (
     <AlertDialog
       open={open}
@@ -50,8 +38,7 @@ export function LocalSaveUnavailableDialog({
           <AlertDialogTitle>Local storage budget reached</AlertDialogTitle>
           <AlertDialogDescription>
             The 3.5 MB local-storage budget is full, so this presentation cannot
-            be saved locally. Save it as a file (F) or sync it to the cloud (S)
-            instead.
+            be saved locally. Save it as a file or sync it to the cloud instead.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

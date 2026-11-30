@@ -8,6 +8,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { useDialogKeyCommands } from "@/hooks/use-dialog-key-commands"
 
 interface UnsavedChangesDialogProps {
   open: boolean
@@ -25,6 +26,11 @@ export function UnsavedChangesDialog({
   onDiscard,
   onCancel,
 }: UnsavedChangesDialogProps) {
+  // s = save to cloud, d = discard, Esc = cancel.
+  useDialogKeyCommands(open, {
+    s: onSave,
+    d: onDiscard,
+  })
   return (
     <AlertDialog
       open={open}
@@ -41,11 +47,11 @@ export function UnsavedChangesDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel onClick={onCancel}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel onClick={onCancel}>Cancel (Esc)</AlertDialogCancel>
           <AlertDialogAction variant="outline" onClick={onDiscard}>
-            Discard
+            Discard (D)
           </AlertDialogAction>
-          <AlertDialogAction onClick={onSave}>Save</AlertDialogAction>
+          <AlertDialogAction onClick={onSave}>Save (S)</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
