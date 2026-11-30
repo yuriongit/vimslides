@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/resizable"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
+import { usePresentationSavedLocally } from "@/hooks/use-dirty-presentations"
 import {
   type CloudWriteBase,
   type CloudWriteResult,
@@ -347,6 +348,7 @@ export function PresentationCanvas({
     gate?.reset()
   }
   const [showKeymapGuide, setShowKeymapGuide] = useState(false)
+  const savedLocally = usePresentationSavedLocally(presentationId)
   const [filmstripOpen, setFilmstripOpen] = useState(true)
   const [filmstripMounted, setFilmstripMounted] = useState(true)
   const [filmstripInitial, setFilmstripInitial] = useState(false)
@@ -964,6 +966,18 @@ export function PresentationCanvas({
                       title="Unsaved local draft (:w to write to cloud)"
                     >
                       Dirty
+                    </span>
+                  )}
+                  {savedLocally && (
+                    <span
+                      className={cn(
+                        "rounded border px-1.5 py-0.5 text-xs font-medium",
+                        "border-primary/30 bg-primary/10 text-primary",
+                        "uppercase",
+                      )}
+                      title="Draft saved to local storage (:wl)"
+                    >
+                      Local
                     </span>
                   )}
                   {mode === "COMMAND" ? (

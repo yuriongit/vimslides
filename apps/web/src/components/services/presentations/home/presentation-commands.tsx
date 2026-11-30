@@ -26,7 +26,7 @@ export type PresentationCommand = ActionCommand | PickerCommand
 
 type PresentationCommands = {
   onCreate: () => void
-  onImport: () => void
+  onImport: (sourceQuery?: string) => void
   onSync: () => void
   onGrid: () => void
   onList: () => void
@@ -84,8 +84,10 @@ export function definePresentationCommands({
     {
       kind: "action",
       name: ":import",
-      description: "Import presentation from a source",
-      execute: onImport,
+      description:
+        "Import presentation — :import [source] (defaults to the only source)",
+      execute: () => onImport(),
+      apply: (args) => onImport(args),
     },
     {
       kind: "picker",

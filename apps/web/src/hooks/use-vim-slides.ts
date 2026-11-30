@@ -867,7 +867,7 @@ export function useVimSlides({
     if (!saved && !draftSizeWarnedRef.current) {
       draftSizeWarnedRef.current = true
       showStatus(
-        "Draft exceeds the 4 MB local-storage limit; not saved locally",
+        "Local storage budget (3.5 MB) reached; draft not saved locally",
         true,
       )
     }
@@ -1579,10 +1579,7 @@ export function useVimSlides({
                 showStatus("Save cancelled (changes kept locally)")
               }
             } else {
-              showStatus(
-                "E212: Draft exceeds the 4 MB local-storage limit",
-                true,
-              )
+              showStatus("E212: Local storage budget (3.5 MB) reached", true)
             }
             break
           }

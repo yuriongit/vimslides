@@ -75,6 +75,30 @@ export function clearPresentationConflict(id: string) {
   setPresentationConflict(id, false)
 }
 
+const savedLocallyIds = new Set<string>()
+
+export function setPresentationSavedLocally(id: string, saved: boolean) {
+  if (savedLocallyIds.has(id) === saved) return
+  if (saved) {
+    savedLocallyIds.add(id)
+  } else {
+    savedLocallyIds.delete(id)
+  }
+  emit()
+}
+
+export function isPresentationSavedLocally(id: string): boolean {
+  return savedLocallyIds.has(id)
+}
+
+export function usePresentationSavedLocally(id: string): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => savedLocallyIds.has(id),
+    () => false,
+  )
+}
+
 function subscribe(onStoreChange: () => void) {
   listeners.add(onStoreChange)
   return () => listeners.delete(onStoreChange)

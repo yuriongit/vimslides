@@ -68,6 +68,7 @@ import { toast } from "@/components/ui/toast"
 import {
   usePresentationConflict,
   usePresentationDirty,
+  usePresentationSavedLocally,
 } from "@/hooks/use-dirty-presentations"
 import { usePresentationsLayout } from "@/hooks/use-presentations-layout"
 import type { ImportedPresentationData } from "@/lib/presentation-import"
@@ -92,6 +93,13 @@ function PresentationStatusBadge({ id }: { id: string }) {
       Dirty
     </Badge>
   )
+}
+
+/** Per-item indicator: the draft is persisted in local storage. */
+function PresentationLocalBadge({ id }: { id: string }) {
+  const saved = usePresentationSavedLocally(id)
+  if (!saved) return null
+  return <Badge variant="outline">Local</Badge>
 }
 
 /** Extensible import menu: renders one item per registered import source. */
@@ -184,6 +192,29 @@ export function PresentationsList({
       success: "Successfully deleted presentation",
     })
   }
+  // `:import` / `:import <source>`: run a source directly (opens its picker);
+  // fall back to the menu for multiple sources or no match.
+  function handleImportCommand(sourceQuery?: string) {
+    const query = sourceQuery?.trim().toLowerCase()
+    if (query) {
+      const match = IMPORT_SOURCES.find(
+        (source) =>
+          source.id.startsWith(query)
+          || source.label.toLowerCase().includes(query),
+      )
+      if (match) {
+        runImport(match)
+        return
+      }
+    } else if (IMPORT_SOURCES.length === 1) {
+      const only = IMPORT_SOURCES[0]
+      if (only) {
+        runImport(only)
+        return
+      }
+    }
+    setImportOpen(true)
+  }
   function syncPresentations() {
     toast.promise(
       syncFn().then((presentations) =>
@@ -251,7 +282,7 @@ export function PresentationsList({
   }
   const commands = definePresentationCommands({
     onCreate: openCreatePresentation,
-    onImport: () => setImportOpen(true),
+    onImport: handleImportCommand,
     onEdit: openUpdatePresentation,
     onOpen: (presentation) =>
       void navigate({
@@ -422,6 +453,7 @@ export function PresentationsList({
                   <div
                     className={`flex justify-end gap-2 min-w-full items-center`}
                   >
+                    <PresentationLocalBadge id={p.public_id} />
                     <PresentationStatusBadge id={p.public_id} />
                     <ItemActions>
                       <PresentationActionsDropdown
@@ -447,6 +479,7 @@ export function PresentationsList({
                     <ItemContent className="min-w-0 flex-1">
                       <ItemTitle>
                         {p.title}
+                        <PresentationLocalBadge id={p.public_id} />
                         <PresentationStatusBadge id={p.public_id} />
                       </ItemTitle>
                       <ItemDescription className="truncate">

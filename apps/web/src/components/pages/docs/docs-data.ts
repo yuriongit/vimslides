@@ -209,8 +209,8 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               {
                 title: "Auto-Saved Local Drafts",
                 detail:
-                  "Edits persist to localStorage (under 4 MB) and mark the status bar and presentations list as dirty; cloud stays authoritative and is never overwritten silently.",
-                keys: ["Dirty"],
+                  "Edits persist to a 3.5 MB local-storage budget shared by all presentations and mark the status bar and presentations list as dirty; cloud stays authoritative and is never overwritten silently.",
+                keys: ["Dirty", "Local"],
               },
               {
                 title: "Commit to Cloud",
@@ -409,7 +409,7 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               [
                 ":wl",
                 ":wlocal",
-                "Save the draft locally (under 4 MB); oversized presentations offer file export or cloud sync",
+                "Save the draft to the 3.5 MB local-storage budget; when the budget is full, choose file export (F) or cloud sync (S)",
               ],
               [
                 ":export raw",
@@ -420,6 +420,11 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
                 ":export pdf",
                 ":export",
                 "Open browser print dialog formatted for landscape slide-per-page PDF",
+              ],
+              [
+                ":import",
+                ":import <source>",
+                "Open an import source directly (falls back to the import menu for multiple sources or no match)",
               ],
             ],
           },
