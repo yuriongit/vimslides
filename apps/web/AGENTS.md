@@ -48,11 +48,13 @@ only from the root. There is no test suite configured.
   aligned with `apps/api` and `@vss/shared`.
 - `_authenticated.tsx` guards routes with `supabase.auth.getSession()` and exposes `user` through
   route context.
-- Local drafts share a fixed 3.5 MB localStorage budget across all presentations
-  (`LOCAL_DRAFT_BUDGET_BYTES`); re-saving a draft only pays the delta and denied drafts are not
-  stored. Oversized `:wl` offers file export or cloud sync (F/S/Esc). `:export raw` downloads the
-  slides JSON, `:export pdf` prints. `:import [source]` runs an import source directly. Cloud writes
-  are explicit via ex commands such as `:w`, `:wq`, and `:x`.
+- Drafts are explicit `:wl` saves: a fixed 3.5 MB localStorage budget is shared across all
+  presentations (`LOCAL_DRAFT_BUDGET_BYTES`); re-saving a draft only pays the delta and denied
+  drafts are not stored. `:w`/`:wl` clear Dirty (buffer vs last save); a `:wl` copy reloads clean
+  and diverging from cloud is flagged by sync/`onCloudWrite` stale-base checks, never silently
+  overwritten. Oversized `:wl` offers file export or cloud sync (F/S/Esc). `:export raw` downloads
+  the slides JSON, `:export pdf` prints. `:import [source]` runs an import source directly. Cloud
+  writes are explicit via ex commands such as `:w`, `:wq`, and `:x`.
 
 ## shadcn
 

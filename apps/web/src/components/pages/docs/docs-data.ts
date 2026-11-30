@@ -207,15 +207,15 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
             type: "steps",
             items: [
               {
-                title: "Auto-Saved Local Drafts",
+                title: "Local Saves",
                 detail:
-                  "Edits persist to a 3.5 MB local-storage budget shared by all presentations and mark the status bar and presentations list as dirty; cloud stays authoritative and is never overwritten silently.",
-                keys: ["Dirty", "Local"],
+                  "Save a local copy with :wl (3.5 MB budget shared by all presentations). It clears the dirty indicator and lets :q exit cleanly even while cloud differs; the list marks it Local and Dirty (changes unwritten to cloud).",
+                keys: ["Local", "Dirty"],
               },
               {
                 title: "Commit to Cloud",
                 detail:
-                  "Write your slides to cloud storage and clear the unsaved indicator, or write and exit to /presentations.",
+                  "Write unsaved changes to cloud storage (:w errors when there is nothing to save) and exit to /presentations with :wq.",
                 keys: [":w", ":wq", "ZZ"],
               },
               {
@@ -378,7 +378,7 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               [
                 ":w",
                 ":write",
-                "Write current slides to cloud and clear [+] unsaved status",
+                "Write unsaved changes to cloud and clear Dirty (errors with E37 when there is nothing to save)",
               ],
               [
                 ":wq",
@@ -398,7 +398,7 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               [
                 ":q!",
                 "ZQ",
-                "Discard local draft and exit immediately without saving",
+                "Quit without writing: unsaved buffer changes are dropped, saved local copies (Local) are kept",
               ],
               [
                 ":undo / :redo",
@@ -409,7 +409,7 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               [
                 ":wl",
                 ":wlocal",
-                "Save the draft to the 3.5 MB local-storage budget; when the budget is full, choose file export (F) or cloud sync (S)",
+                "Save a local copy to the 3.5 MB budget and clear Dirty; when the budget is full, choose file export (F) or cloud sync (S)",
               ],
               [
                 ":export raw",

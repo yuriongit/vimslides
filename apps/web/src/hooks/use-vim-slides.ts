@@ -16,7 +16,6 @@ import {
 } from "@/components/services/presentations/canvas/vim-slides.types"
 import {
   clearPresentationConflict,
-  clearPresentationDirty,
   setPresentationDirty,
 } from "@/hooks/use-dirty-presentations"
 import {
@@ -704,19 +703,41 @@ export function useVimSlides({
   onLocalSaveTooLarge,
   onExitToDashboard,
 }: UseVimSlidesOptions) {
-  // Cloud `last_modified` at the moment local last synced (loaded/saved) with
-  // cloud. Cloud is authoritative: writes that base on anything else are stale
-  // and must not silently overwrite cloud.
-  const syncedLastModifiedRef = useRef<string | null>(cloudLastModified ?? null)
-  const [slides, setSlidesState] = useState<Slide[]>(() => {
+  // The saved local copy (draft) is only written by `:wl`; it is the local
+  // save file. Buffer edits live in memory until `:w` (cloud) or `:wl`
+  // (local) writes them.
+  const initialStateRef = useRef<
+    | {
+        draft: PresentationDraft | null
+        slides: Slide[]
+      }
+    | undefined
+  >(undefined)
+  if (initialStateRef.current === undefined) {
     const draft = readPresentationDraft(presentationId)
-    if (draft) return normalizeSlides(draft.slides)
-    return normalizeSlides(
-      cloudSlides && cloudSlides.length > 0
-        ? cloudSlides
-        : [createEmptySlide()],
-    )
-  })
+    initialStateRef.current = {
+      draft,
+      slides: draft
+        ? normalizeSlides(draft.slides)
+        : normalizeSlides(
+            cloudSlides && cloudSlides.length > 0
+              ? cloudSlides
+              : [createEmptySlide()],
+          ),
+    }
+  }
+  const initialDraft = initialStateRef.current.draft
+  const initialSlides = initialStateRef.current.slides
+  // Cloud `last_modified` at the moment the saved state was last in sync
+  // with cloud. Cloud is authoritative: writes that base on anything older
+  // are stale and must not silently overwrite cloud.
+  const syncedLastModifiedRef = useRef<string | null>(
+    initialDraft?.lastModified ?? cloudLastModified ?? null,
+  )
+  // Where the saved state (the dirty baseline) was last written: cloud via
+  // `:w`, or the local draft via `:wl`.
+  const savedToRef = useRef<"cloud" | "local">(initialDraft ? "local" : "cloud")
+  const [slides, setSlidesState] = useState<Slide[]>(initialSlides)
   const normalizedCloudSlides = useMemo(
     () => (cloudSlides ? normalizeSlides(cloudSlides) : null),
     [cloudSlides],
@@ -730,9 +751,11 @@ export function useVimSlides({
   }, [])
   const [lastSavedSnapshot, setLastSavedSnapshot] = useState<string>(() =>
     JSON.stringify(
-      normalizedCloudSlides && normalizedCloudSlides.length > 0
-        ? normalizedCloudSlides
-        : slides,
+      initialDraft
+        ? initialSlides
+        : normalizedCloudSlides && normalizedCloudSlides.length > 0
+          ? normalizedCloudSlides
+          : slides,
     ),
   )
   const hasUnsavedChanges = useMemo(
@@ -764,8 +787,11 @@ export function useVimSlides({
       if (cloudLastModified) syncedLastModifiedRef.current = cloudLastModified
       return
     }
-    // Cloud changed since our baseline. Never overwrite dirty local edits;
-    // cloud is authoritative only for clean locals.
+    // Cloud changed since our baseline. A locally saved copy (`:wl`) is the
+    // user's save file — cloud divergence is surfaced by the stale-base
+    // conflict on `:w`, never by silently adopting cloud. Dirty buffers are
+    // never overwritten either.
+    if (savedToRef.current === "local") return
     const localDiffers = JSON.stringify(slidesRef.current) !== lastSavedSnapshot
     if (localDiffers) return
     setSlides(normalizedCloudSlides)
@@ -780,15 +806,16 @@ export function useVimSlides({
     lastSavedSnapshot,
     setSlides,
   ])
-  // Report per-presentation dirty state (local differs from last synced cloud
-  // state) to the shared registry consumed by the presentations list. Drafts
-  // persist locally (under the size limit), so the state survives reloads.
+  // Report per-presentation dirty state (the saved state diverges from cloud
+  // in either direction) to the shared registry consumed by the
+  // presentations list.
   useEffect(() => {
     setPresentationDirty(presentationId, hasUnsavedChanges, {
       lastModified: syncedLastModifiedRef.current,
     })
   }, [hasUnsavedChanges, presentationId])
-  // Persist the local draft, including the cloud sync point it is based on.
+  // A new draft for `:wl` writes: id, title, buffer slides, and the cloud
+  // sync point the local save was based on.
   const buildDraft = useCallback(
     (currentSlides: Slide[]): PresentationDraft => {
       return {
@@ -801,7 +828,6 @@ export function useVimSlides({
     },
     [initialTitle, presentationId],
   )
-  const draftSizeWarnedRef = useRef(false)
   // Ref mirror of dirty state for synchronous checks (navigation guards must
   // not see a stale value right after a save in the same tick).
   const hasUnsavedChangesRef = useRef(false)
@@ -860,24 +886,6 @@ export function useVimSlides({
     setStatusMessage(msg)
     setIsErrorStatus(isError)
   }, [])
-  // Persist the local draft while dirty (including the cloud sync point it
-  // is based on). A clean presentation has no divergent local copy, so its
-  // draft is dropped — cloud state is identical, nothing to resurrect.
-  useEffect(() => {
-    if (!hasUnsavedChanges) {
-      removePresentationDraft(presentationId)
-      return
-    }
-    const saved = writePresentationDraft(buildDraft(slides))
-    if (!saved && !draftSizeWarnedRef.current) {
-      draftSizeWarnedRef.current = true
-      showStatus(
-        "Local storage budget (3.5 MB) reached; draft not saved locally",
-        true,
-      )
-    }
-    if (saved) draftSizeWarnedRef.current = false
-  }, [buildDraft, hasUnsavedChanges, presentationId, showStatus, slides])
   useEffect(() => {
     if (!currentSlide) return
     const exists = currentSlide.boxes.some((b) => b.id === selectedBoxId)
@@ -901,18 +909,21 @@ export function useVimSlides({
   const applyCloudState = useCallback(
     (next: Slide[], lastModified: string) => {
       // Cloud is authoritative after a write: adopt its returned state as
-      // both local content and the saved baseline.
+      // both local content and the saved baseline. A previously saved local
+      // copy is now redundant (identical to cloud) and is dropped.
       const normalized = normalizeSlides(next)
       if (JSON.stringify(normalized) !== JSON.stringify(slidesRef.current)) {
         setSlides(normalized)
         undoRef.current = []
         redoRef.current = []
       }
+      removePresentationDraft(presentationId)
+      savedToRef.current = "cloud"
       setLastSavedSnapshot(JSON.stringify(normalized))
       syncedLastModifiedRef.current = lastModified
       hasUnsavedChangesRef.current = false
     },
-    [setSlides],
+    [presentationId, setSlides],
   )
   const writeToCloud = useCallback(
     async (force: boolean): Promise<"saved" | "reloaded" | "cancelled"> => {
@@ -940,11 +951,19 @@ export function useVimSlides({
     [applyCloudState, onCloudWrite, showStatus],
   )
   const discardLocalChanges = useCallback(() => {
-    removePresentationDraft(presentationId)
-    clearPresentationDirty(presentationId)
-    clearPresentationConflict(presentationId)
+    // Drop unsaved buffer edits. A saved local copy (`:wl`) is kept — it is
+    // the user's save file, so the presentation stays dirty when it diverges
+    // from cloud.
+    const divergent =
+      savedToRef.current === "local"
+      && cloudKey !== null
+      && cloudKey !== lastSavedSnapshot
+    setPresentationDirty(presentationId, divergent, {
+      lastModified: syncedLastModifiedRef.current,
+    })
+    if (!divergent) clearPresentationConflict(presentationId)
     hasUnsavedChangesRef.current = false
-  }, [presentationId])
+  }, [cloudKey, lastSavedSnapshot, presentationId])
   const getIsDirty = useCallback(() => hasUnsavedChangesRef.current, [])
   useEffect(() => {
     const prev = prevModeRef.current
@@ -1538,7 +1557,12 @@ export function useVimSlides({
           case "w!":
           case "write!":
           case "W!": {
-            const outcome = await writeToCloud(cmd.endsWith("!"))
+            const force = cmd.endsWith("!")
+            if (!hasUnsavedChanges && !force) {
+              showStatus("E37: No changes to save", true)
+              break
+            }
+            const outcome = await writeToCloud(force)
             if (outcome === "saved") {
               showStatus(
                 `"${initialTitle}" ${slidesRef.current.length} slides written to cloud`,
@@ -1550,10 +1574,23 @@ export function useVimSlides({
           }
           case "wl":
           case "wlocal": {
-            // Local save: persist the draft to localStorage (under the
-            // 4 MB limit). No cloud call; the presentation stays dirty
-            // relative to cloud.
+            // Local save: persist the buffer to localStorage as the saved
+            // local copy. No cloud call; cloud keeps its older state, and
+            // the divergence is surfaced as Conflict on a later `:w` if
+            // cloud moved since this save.
+            const force = cmd.endsWith("!")
+            if (
+              !hasUnsavedChanges
+              && !force
+              && savedToRef.current === "local"
+            ) {
+              showStatus("E37: No changes to save", true)
+              break
+            }
             if (writePresentationDraft(buildDraft(slidesRef.current))) {
+              savedToRef.current = "local"
+              setLastSavedSnapshot(JSON.stringify(slidesRef.current))
+              hasUnsavedChangesRef.current = false
               showStatus(
                 `"${initialTitle}" ${slidesRef.current.length} slides saved locally`,
               )
@@ -1594,7 +1631,7 @@ export function useVimSlides({
           case "Wq!": {
             const force = cmd.endsWith("!")
             if (!hasUnsavedChanges && !force) {
-              showStatus("Nothing to save (presentation matches cloud)", true)
+              showStatus("E37: No changes to save", true)
               break
             }
             const outcome = await writeToCloud(force)
@@ -1630,6 +1667,8 @@ export function useVimSlides({
             break
           }
           case "q!": {
+            // Quit without writing: unsaved buffer edits are dropped (they
+            // live only in memory); a saved local copy (`:wl`) is kept.
             discardLocalChanges()
             onExitToDashboard?.()
             break
