@@ -1571,7 +1571,13 @@ export function useVimSlides({
           case "write!":
           case "W!": {
             const force = cmd.endsWith("!")
-            if (!hasUnsavedChanges && !force) {
+            // A clean buffer still means something to write when it diverges
+            // from the cloud row (e.g. a saved local copy resolving a
+            // conflict or a list-Dirty divergence): only a true no-op E37s.
+            const divergentFromCloud =
+              cloudKey !== null
+              && JSON.stringify(slidesRef.current) !== cloudKey
+            if (!hasUnsavedChanges && !divergentFromCloud && !force) {
               showStatus("E37: No changes to save", true)
               break
             }
@@ -1643,7 +1649,10 @@ export function useVimSlides({
           case "Wq":
           case "Wq!": {
             const force = cmd.endsWith("!")
-            if (!hasUnsavedChanges && !force) {
+            const divergentFromCloud =
+              cloudKey !== null
+              && JSON.stringify(slidesRef.current) !== cloudKey
+            if (!hasUnsavedChanges && !divergentFromCloud && !force) {
               showStatus("E37: No changes to save", true)
               break
             }
@@ -1951,6 +1960,7 @@ export function useVimSlides({
       buildDraft,
       changeBoxStackOrder,
       commitSlides,
+      cloudKey,
       deleteSlide,
       discardLocalChanges,
       duplicateSlide,
