@@ -963,7 +963,7 @@ export function PresentationCanvas({
                         "border-chart-2/30 bg-chart-2/15 text-chart-2",
                         "uppercase",
                       )}
-                      title="Unsaved local draft (:w to write to cloud)"
+                      title="Unwritten changes (:w writes to cloud)"
                     >
                       Dirty
                     </span>
