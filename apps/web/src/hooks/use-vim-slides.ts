@@ -730,10 +730,16 @@ export function useVimSlides({
   const initialSlides = initialStateRef.current.slides
   // Cloud `last_modified` at the moment the saved state was last in sync
   // with cloud. Cloud is authoritative: writes that base on anything older
-  // are stale and must not silently overwrite cloud.
-  const syncedLastModifiedRef = useRef<string | null>(
-    initialDraft?.lastModified ?? cloudLastModified ?? null,
-  )
+  // are stale and must not silently overwrite cloud. State drives the
+  // conflict indicator; the ref mirror serves synchronous checks.
+  const [syncedLastModified, setSyncedLastModifiedState] = useState<
+    string | null
+  >(initialDraft?.lastModified ?? cloudLastModified ?? null)
+  const syncedLastModifiedRef = useRef(syncedLastModified)
+  const setSyncedLastModified = useCallback((value: string | null) => {
+    syncedLastModifiedRef.current = value
+    setSyncedLastModifiedState(value)
+  }, [])
   // Where the saved state (the dirty baseline) was last written: cloud via
   // `:w`, or the local draft via `:wl`.
   const savedToRef = useRef<"cloud" | "local">(initialDraft ? "local" : "cloud")
@@ -767,6 +773,12 @@ export function useVimSlides({
       normalizedCloudSlides ? JSON.stringify(normalizedCloudSlides) : null,
     [normalizedCloudSlides],
   )
+  // The fetched cloud row moved past the saved state's sync point: the next
+  // plain `:w` will hit the stale-base conflict dialog.
+  const cloudConflict =
+    cloudLastModified != null
+    && syncedLastModified != null
+    && cloudLastModified !== syncedLastModified
   useEffect(() => {
     if (
       cloudKey === null
@@ -784,7 +796,7 @@ export function useVimSlides({
       return
     }
     if (cloudKey === lastSavedSnapshot) {
-      if (cloudLastModified) syncedLastModifiedRef.current = cloudLastModified
+      if (cloudLastModified) setSyncedLastModified(cloudLastModified)
       return
     }
     // Cloud changed since our baseline. A locally saved copy (`:wl`) is the
@@ -798,13 +810,14 @@ export function useVimSlides({
     undoRef.current = []
     redoRef.current = []
     setLastSavedSnapshot(cloudKey)
-    if (cloudLastModified) syncedLastModifiedRef.current = cloudLastModified
+    if (cloudLastModified) setSyncedLastModified(cloudLastModified)
   }, [
     cloudKey,
     cloudLastModified,
     normalizedCloudSlides,
     lastSavedSnapshot,
     setSlides,
+    setSyncedLastModified,
   ])
   // Report per-presentation dirty state (the saved state diverges from cloud
   // in either direction) to the shared registry consumed by the
@@ -920,10 +933,10 @@ export function useVimSlides({
       removePresentationDraft(presentationId)
       savedToRef.current = "cloud"
       setLastSavedSnapshot(JSON.stringify(normalized))
-      syncedLastModifiedRef.current = lastModified
+      setSyncedLastModified(lastModified)
       hasUnsavedChangesRef.current = false
     },
-    [presentationId, setSlides],
+    [presentationId, setSlides, setSyncedLastModified],
   )
   const writeToCloud = useCallback(
     async (force: boolean): Promise<"saved" | "reloaded" | "cancelled"> => {
@@ -3606,6 +3619,7 @@ export function useVimSlides({
     isErrorStatus,
     hasUnsavedChanges,
     getIsDirty,
+    cloudConflict,
     saveToCloud: writeToCloud,
     discardLocalChanges,
     zoom,

@@ -65,6 +65,11 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { toast } from "@/components/ui/toast"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { usePresentationLocalCopy } from "@/hooks/use-presentation-local-copy"
 import { usePresentationsLayout } from "@/hooks/use-presentations-layout"
 import type { ImportedPresentationData } from "@/lib/presentation-import"
@@ -87,12 +92,15 @@ function PresentationStatusBadge({
   const { dirty, conflict } = usePresentationLocalCopy(presentation)
   if (conflict) {
     return (
-      <Badge
-        variant="destructive"
-        title="Both your local copy and the cloud record changed since the last sync. Writing either way loses work — open it and :w to resolve."
-      >
-        Conflict
-      </Badge>
+      <Tooltip>
+        <TooltipTrigger
+          render={<Badge variant="destructive">Conflict</Badge>}
+        />
+        <TooltipContent>
+          Both your local copy and the cloud record changed since the last sync.
+          Writing either way loses work — open it and :w to resolve.
+        </TooltipContent>
+      </Tooltip>
     )
   }
   if (!dirty) return null
@@ -112,13 +120,18 @@ function PresentationLocalBadge({
   const { savedLocally } = usePresentationLocalCopy(presentation)
   if (!savedLocally) return null
   return (
-    <Badge
-      variant="outline"
-      className="bg-chart-3/15 text-chart-3"
-      title="A local copy of this presentation is saved on this device (:wl)."
-    >
-      Local
-    </Badge>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Badge variant="outline" className="bg-chart-3/15 text-chart-3">
+            Local
+          </Badge>
+        }
+      />
+      <TooltipContent>
+        A local copy of this presentation is saved on this device (:wl).
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -133,18 +146,23 @@ function PresentationModifiedDate({
 }) {
   const { savedLocally } = usePresentationLocalCopy(presentation)
   return (
-    <span
-      className={`text-xs ${savedLocally ? "line-through" : ""}`}
-      title={
-        savedLocally
-          ? "Last modified on the cloud record — this date is not your local copy, which is saved on this device."
-          : undefined
-      }
-    >
-      {presentation.last_modified
-        ? `Modified: ${formatDate(presentation.last_modified)}`
-        : "N/A"}
-    </span>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span className={`text-xs ${savedLocally ? "line-through" : ""}`}>
+            {presentation.last_modified
+              ? `Modified: ${formatDate(presentation.last_modified)}`
+              : "N/A"}
+          </span>
+        }
+      />
+      {savedLocally && (
+        <TooltipContent>
+          Last modified on the cloud record — this date is not your local copy,
+          which is saved on this device.
+        </TooltipContent>
+      )}
+    </Tooltip>
   )
 }
 

@@ -32,6 +32,11 @@ import {
 } from "@/components/ui/resizable"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { usePresentationSavedLocally } from "@/hooks/use-dirty-presentations"
 import {
   type CloudWriteBase,
@@ -261,6 +266,7 @@ export function PresentationCanvas({
     isErrorStatus,
     hasUnsavedChanges,
     getIsDirty,
+    cloudConflict,
     saveToCloud,
     discardLocalChanges,
     zoom,
@@ -956,29 +962,66 @@ export function PresentationCanvas({
                 <div className="flex items-center gap-2 text-xs font-medium">
                   <ModeBadge mode={mode} />
                   <ScopeBadge scope={scope} />
+                  {cloudConflict && (
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <span
+                            className={cn(
+                              "rounded border px-1.5 py-0.5 text-xs font-medium",
+                              "border-destructive/30 bg-destructive/10 text-destructive",
+                              "uppercase",
+                            )}
+                          >
+                            Conflict
+                          </span>
+                        }
+                      />
+                      <TooltipContent>
+                        The cloud record changed since your last sync. Saving
+                        now would ask how to resolve it.
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
                   {hasUnsavedChanges && (
-                    <span
-                      className={cn(
-                        "rounded border px-1.5 py-0.5 text-xs font-medium",
-                        "border-chart-2/30 bg-chart-2/15 text-chart-2",
-                        "uppercase",
-                      )}
-                      title="Unwritten changes (:w writes to cloud)"
-                    >
-                      Dirty
-                    </span>
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <span
+                            className={cn(
+                              "rounded border px-1.5 py-0.5 text-xs font-medium",
+                              "border-chart-2/30 bg-chart-2/15 text-chart-2",
+                              "uppercase",
+                            )}
+                          >
+                            Dirty
+                          </span>
+                        }
+                      />
+                      <TooltipContent>
+                        Unwritten changes (:w writes to cloud)
+                      </TooltipContent>
+                    </Tooltip>
                   )}
                   {savedLocally && (
-                    <span
-                      className={cn(
-                        "rounded border px-1.5 py-0.5 text-xs font-medium",
-                        "border-primary/30 bg-primary/10 text-primary",
-                        "uppercase",
-                      )}
-                      title="Draft saved to local storage (:wl)"
-                    >
-                      Local
-                    </span>
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <span
+                            className={cn(
+                              "rounded border px-1.5 py-0.5 text-xs font-medium",
+                              "border-primary/30 bg-primary/10 text-primary",
+                              "uppercase",
+                            )}
+                          >
+                            Local
+                          </span>
+                        }
+                      />
+                      <TooltipContent>
+                        A local copy is saved on this device (:wl)
+                      </TooltipContent>
+                    </Tooltip>
                   )}
                   {mode === "COMMAND" ? (
                     <span className="text-foreground font-semibold font-mono">
