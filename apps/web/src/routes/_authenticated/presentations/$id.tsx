@@ -1,5 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import {
+  createFileRoute,
+  useNavigate,
+  useRouteContext,
+} from "@tanstack/react-router"
 import { useState } from "react"
 import { z } from "zod"
 import { CloudConflictDialog } from "@/components/services/presentations/canvas/cloud-conflict-dialog"
@@ -21,13 +25,17 @@ function PresentationEditor() {
   const { id } = Route.useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { user } = useRouteContext({ from: "/_authenticated" })
   const isValidId = z.uuid().safeParse(id).success
   const [conflict, setConflict] = useState<{
     resolve: (choice: "overwrite" | "reload" | "cancel") => void
   } | null>(null)
 
+  // Query keys are user-scoped: cached rows must never outlive the account.
+  const presentationKey = ["presentation", user.id, id] as const
+
   const presentationQuery = useQuery({
-    queryKey: ["presentation", id],
+    queryKey: presentationKey,
     enabled: isValidId,
     queryFn: async () => {
       const headers = await getAuthHeaders()
@@ -106,7 +114,7 @@ function PresentationEditor() {
       )
       if (choice === "cancel") return { status: "cancelled" }
       if (choice === "reload") {
-        await queryClient.refetchQueries({ queryKey: ["presentation", id] })
+        await queryClient.refetchQueries({ queryKey: presentationKey })
         return {
           status: "reloaded",
           slides: Array.isArray(fresh.slides)
@@ -125,20 +133,20 @@ function PresentationEditor() {
 
     // Seed the cache with the authoritative post-write state so the editor's
     // cloud baseline matches cloud before the refetch reconciles.
-    queryClient.setQueryData<typeof presentation>(
-      ["presentation", id],
-      (old) =>
-        old
-          ? {
-              ...old,
-              slides: slides as unknown as typeof old.slides,
-              slide_count: data.slide_count,
-              last_modified: data.last_modified,
-            }
-          : old,
+    queryClient.setQueryData<typeof presentation>(presentationKey, (old) =>
+      old
+        ? {
+            ...old,
+            slides: slides as unknown as typeof old.slides,
+            slide_count: data.slide_count,
+            last_modified: data.last_modified,
+          }
+        : old,
     )
-    await queryClient.refetchQueries({ queryKey: ["presentation", id] })
-    await queryClient.invalidateQueries({ queryKey: ["presentations"] })
+    await queryClient.refetchQueries({ queryKey: presentationKey })
+    await queryClient.invalidateQueries({
+      queryKey: ["presentations", user.id],
+    })
 
     // Cloud stores the pushed slides verbatim; its returned `last_modified`
     // is the new sync point.

@@ -1,5 +1,6 @@
 import { Door01Icon, Home07Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useRouteContext } from "@tanstack/react-router"
 import { Cog, Pencil, UserCircle2 } from "lucide-react"
 import { ModeToggle } from "@/components/mode-toggle"
@@ -13,10 +14,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { clearAllPresentationState } from "@/hooks/use-dirty-presentations"
 import { supabase } from "@/lib/clients/supabase/supabase.client"
 
 export function AppNavbar() {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const { user } = useRouteContext({ from: "/_authenticated" })
 
   async function handleSignOut() {
@@ -25,6 +28,10 @@ export function AppNavbar() {
       // console.error("sign out failed:", error.message)
       return
     }
+    // Cached rows and session sync state belong to the signed-out account:
+    // drop them so another account never sees them.
+    queryClient.clear()
+    clearAllPresentationState()
     await navigate({ to: "/login" })
   }
 

@@ -48,8 +48,14 @@ only from the root. There is no test suite configured.
   aligned with `apps/api` and `@vss/shared`.
 - `_authenticated.tsx` guards routes with `supabase.auth.getSession()` and exposes `user` through
   route context.
-- Editor drafts persist in `localStorage`; cloud writes are explicit via ex commands such as `:w`,
-  `:wq`, and `:x`.
+- Edits live in memory (no `localStorage` for presentation data); `:w`/`:wq` clear Dirty and error
+  with E37 when the buffer matches cloud, but still write clean buffers that diverge from cloud.
+  `:export raw` downloads the slides JSON, `:export pdf` prints. `:import [source]` runs an import
+  source directly; imports save to cloud immediately (clean baseline). Cloud writes are explicit
+  via ex commands such as `:w`, `:wq`, and `:x`.
+- Query keys are user-scoped (`["presentations", user.id, ...]`, `["presentation", user.id, id]`)
+  and sign-out clears the query cache and session sync flags, so another account never sees cached
+  rows or flags from the previous one.
 
 ## shadcn
 

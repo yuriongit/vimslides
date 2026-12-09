@@ -207,22 +207,22 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
             type: "steps",
             items: [
               {
-                title: "Automatic Local Drafts",
+                title: "Unwritten Changes",
                 detail:
-                  "Every edit saves immediately to localStorage (vimslides:draft:<id>) and marks the status bar with [+].",
-                keys: ["[+]"],
+                  "Edits live in memory and mark the status bar and presentations list as dirty; cloud stays authoritative and is never overwritten silently.",
+                keys: ["Dirty"],
               },
               {
                 title: "Commit to Cloud",
                 detail:
-                  "Write your slides to cloud storage and clear the unsaved indicator, or write and exit to /presentations.",
+                  "Write your slides to cloud storage and clear the unsaved indicator (errors when there is nothing to save), or write and exit to /presentations.",
                 keys: [":w", ":wq", "ZZ"],
               },
               {
-                title: "Discard or Present",
+                title: "Export, Discard, or Present",
                 detail:
-                  "Force-quit without saving to clear the local draft, enter fullscreen presenter mode, or print to landscape PDF.",
-                keys: [":q!", "ZQ", ":present", ":export"],
+                  "Download the slides as JSON, force-quit without saving, enter fullscreen presenter mode, or print to landscape PDF.",
+                keys: [":export raw", ":export pdf", ":q!", "ZQ", ":present"],
               },
             ],
           },
@@ -371,12 +371,12 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               [
                 ":w",
                 ":write",
-                "Write current slides to cloud and clear [+] unsaved status",
+                "Write unsaved changes to cloud and clear Dirty (errors with E37 when the buffer matches cloud)",
               ],
               [
                 ":wq",
                 "ZZ",
-                "Write slides to cloud and return to /presentations",
+                "Write slides to cloud and return to /presentations (errors if there is nothing to save)",
               ],
               [
                 ":x",
@@ -391,7 +391,7 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               [
                 ":q!",
                 "ZQ",
-                "Discard local draft and exit immediately without saving",
+                "Quit without writing: unsaved buffer changes are dropped",
               ],
               [
                 ":undo / :redo",
@@ -403,6 +403,16 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
                 ":export",
                 "none",
                 "Open browser print dialog formatted for landscape slide-per-page PDF",
+              ],
+              [
+                ":import",
+                ":import <source>",
+                "Open an import source directly; imports save to cloud immediately",
+              ],
+              [
+                ":export raw",
+                "none",
+                "Download the slides as a Vim Slides JSON file",
               ],
             ],
           },

@@ -33,9 +33,11 @@ function Presentations() {
   const queryClient = useQueryClient()
   // Selected order persisted in localStorage; defaults to last modified, desc
   const { order: orderBy, setOrder: setOrderBy } = usePresentationsOrder()
+  // Query keys are user-scoped: cached rows must never outlive the account.
+  const presentationsKey = ["presentations", user.user.id] as const
   // Queries
   const presentationsQuery = useQuery({
-    queryKey: ["presentations", orderBy],
+    queryKey: [...presentationsKey, orderBy],
     queryFn: async () => {
       const headers = await getAuthHeaders()
       const { data, error } = await api.presentations.get({
@@ -86,7 +88,7 @@ function Presentations() {
       clearPresentationDirty(id)
       clearPresentationConflict(id)
       // Invalidate and refetch
-      queryClient.invalidateQueries({ queryKey: ["presentations"] })
+      queryClient.invalidateQueries({ queryKey: presentationsKey })
     },
   })
   // Import: create the presentation in cloud (clean baseline) and
@@ -112,7 +114,7 @@ function Presentations() {
       return created.public_id
     },
     onSuccess: (id) => {
-      queryClient.invalidateQueries({ queryKey: ["presentations"] })
+      queryClient.invalidateQueries({ queryKey: presentationsKey })
       void navigate({
         to: "/presentations/$id",
         params: { id: String(id) },
@@ -132,7 +134,7 @@ function Presentations() {
     },
     onSuccess: () => {
       // Invalidate and refetch
-      queryClient.invalidateQueries({ queryKey: ["presentations"] })
+      queryClient.invalidateQueries({ queryKey: presentationsKey })
     },
   })
 

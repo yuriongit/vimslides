@@ -73,6 +73,14 @@ export function clearPresentationConflict(id: string) {
   setPresentationConflict(id, false)
 }
 
+/** Wipes all per-presentation sync state (used on sign-out). */
+export function clearAllPresentationState() {
+  if (dirtyEntries.size === 0 && conflictIds.size === 0) return
+  dirtyEntries.clear()
+  conflictIds.clear()
+  emit()
+}
+
 function subscribe(onStoreChange: () => void) {
   listeners.add(onStoreChange)
   return () => {
