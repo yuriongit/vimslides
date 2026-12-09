@@ -77,6 +77,49 @@ export type Database = {
         }
         Relationships: []
       }
+      user_settings: {
+        Row: {
+          accent_color: string
+          confirm_cloud_writes: boolean
+          created_at: string
+          default_order_direction: string
+          default_order_key: string
+          default_view: string
+          show_key_hints: boolean
+          theme: string
+          updated_at: string
+          use_mini_vim: boolean
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          accent_color?: string
+          confirm_cloud_writes?: boolean
+          created_at?: string
+          default_order_direction?: string
+          default_order_key?: string
+          default_view?: string
+          show_key_hints?: boolean
+          theme?: string
+          updated_at?: string
+          use_mini_vim?: boolean
+          user_id: string
+        }
+        Update: {
+          accent_color?: string
+          confirm_cloud_writes?: boolean
+          created_at?: string
+          default_order_direction?: string
+          default_order_key?: string
+          default_view?: string
+          show_key_hints?: boolean
+          theme?: string
+          updated_at?: string
+          use_mini_vim?: boolean
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

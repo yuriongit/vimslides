@@ -69,6 +69,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import type { PresentationsLayout } from "@/hooks/use-presentations-layout"
 import { usePresentationsLayout } from "@/hooks/use-presentations-layout"
 import type { ImportedPresentationData } from "@/lib/presentation-import"
 import { IMPORT_SOURCES, type ImportSource } from "@/lib/presentation-import"
@@ -118,6 +119,7 @@ export function PresentationsList({
   presentations,
   orderBy,
   onOrderChange,
+  defaultLayout,
   createFn,
   importFn,
   syncFn,
@@ -128,6 +130,7 @@ export function PresentationsList({
   user: User
   orderBy: PresentationOrderBy
   onOrderChange: (order: PresentationOrderBy) => void
+  defaultLayout?: PresentationsLayout
   createFn: UseMutateAsyncFunction<PresentationId, Error, PresentationInsert>
   importFn: UseMutateAsyncFunction<
     PresentationId,
@@ -148,7 +151,7 @@ export function PresentationsList({
     updatePresentation,
   } = useUpdatePresentation({ updateFn })
   const [openCmdBar, setOpenCmdBar] = useState(false)
-  const { layout, setLayout } = usePresentationsLayout()
+  const { layout, setLayout } = usePresentationsLayout(defaultLayout)
   const navigate = useNavigate()
   usePresentationsViewBar(openCmdBar, setOpenCmdBar)
   const [deleteTarget, setDeleteTarget] = useState<Presentation | null>(null)

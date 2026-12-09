@@ -16,6 +16,7 @@ import { Route as PublicLoginRouteImport } from './routes/_public/login'
 import { Route as PublicSignUpRouteImport } from './routes/_public/sign-up'
 import { Route as AuthenticatedPresentationsIndexRouteImport } from './routes/_authenticated/presentations/index'
 import { Route as AuthenticatedPresentationsIdRouteImport } from './routes/_authenticated/presentations/$id'
+import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authenticated/settings/index'
 import { Route as PublicDocsIndexRouteImport } from './routes/_public/docs/index'
 import { Route as PublicDocsSlugRouteImport } from './routes/_public/docs/$slug'
 
@@ -54,6 +55,12 @@ const AuthenticatedPresentationsIdRoute =
     path: '/presentations/$id',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedSettingsIndexRoute =
+  AuthenticatedSettingsIndexRouteImport.update({
+    id: '/settings/',
+    path: '/settings/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const PublicDocsIndexRoute = PublicDocsIndexRouteImport.update({
   id: '/docs/',
   path: '/docs/',
@@ -72,6 +79,7 @@ export interface FileRoutesByFullPath {
   '/presentations/$id': typeof AuthenticatedPresentationsIdRoute
   '/docs/$slug': typeof PublicDocsSlugRoute
   '/presentations/': typeof AuthenticatedPresentationsIndexRoute
+  '/settings/': typeof AuthenticatedSettingsIndexRoute
   '/docs/': typeof PublicDocsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -81,6 +89,7 @@ export interface FileRoutesByTo {
   '/presentations/$id': typeof AuthenticatedPresentationsIdRoute
   '/docs/$slug': typeof PublicDocsSlugRoute
   '/presentations': typeof AuthenticatedPresentationsIndexRoute
+  '/settings': typeof AuthenticatedSettingsIndexRoute
   '/docs': typeof PublicDocsIndexRoute
 }
 export interface FileRoutesById {
@@ -93,6 +102,7 @@ export interface FileRoutesById {
   '/_authenticated/presentations/$id': typeof AuthenticatedPresentationsIdRoute
   '/_public/docs/$slug': typeof PublicDocsSlugRoute
   '/_authenticated/presentations/': typeof AuthenticatedPresentationsIndexRoute
+  '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
   '/_public/docs/': typeof PublicDocsIndexRoute
 }
 export interface FileRouteTypes {
@@ -104,6 +114,7 @@ export interface FileRouteTypes {
     | '/presentations/$id'
     | '/docs/$slug'
     | '/presentations/'
+    | '/settings/'
     | '/docs/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -113,6 +124,7 @@ export interface FileRouteTypes {
     | '/presentations/$id'
     | '/docs/$slug'
     | '/presentations'
+    | '/settings'
     | '/docs'
   id:
     | '__root__'
@@ -124,6 +136,7 @@ export interface FileRouteTypes {
     | '/_authenticated/presentations/$id'
     | '/_public/docs/$slug'
     | '/_authenticated/presentations/'
+    | '/_authenticated/settings/'
     | '/_public/docs/'
   fileRoutesById: FileRoutesById
 }
@@ -183,6 +196,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPresentationsIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/settings/': {
+      id: '/_authenticated/settings/'
+      path: '/settings'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof AuthenticatedSettingsIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_public/docs/': {
       id: '/_public/docs/'
       path: '/docs'
@@ -203,11 +223,13 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteChildren {
   AuthenticatedPresentationsIdRoute: typeof AuthenticatedPresentationsIdRoute
   AuthenticatedPresentationsIndexRoute: typeof AuthenticatedPresentationsIndexRoute
+  AuthenticatedSettingsIndexRoute: typeof AuthenticatedSettingsIndexRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedPresentationsIdRoute: AuthenticatedPresentationsIdRoute,
   AuthenticatedPresentationsIndexRoute: AuthenticatedPresentationsIndexRoute,
+  AuthenticatedSettingsIndexRoute: AuthenticatedSettingsIndexRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(

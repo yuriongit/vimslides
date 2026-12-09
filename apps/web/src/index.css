@@ -151,4 +151,66 @@
   html {
     @apply font-sans;
   }
+  /* Mini-vim: NORMAL and VISUAL swap the native caret for a block cursor. */
+  [data-minivim="normal"],
+  [data-minivim="visual"] {
+    caret-color: transparent;
+  }
+  .minivim-caret {
+    position: fixed;
+    z-index: 9999;
+    border-radius: 1px;
+    pointer-events: none;
+    background: color-mix(in oklch, var(--primary) 35%, transparent);
+    box-shadow: 0 0 0 1px var(--primary);
+    display: none;
+    transition:
+      left 85ms cubic-bezier(0.22, 1, 0.36, 1),
+      top 85ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .minivim-caret[data-visible="true"] {
+    display: block;
+  }
+  /* Blink only while idle (like the canvas box cursor); the engine flips
+     data-blink off on every movement and back on after a short idle. */
+  .minivim-caret[data-blink="true"] {
+    animation: minivim-caret-blink 1.06s step-end infinite;
+  }
+  /* VISUAL selection tinted like the canvas box cursor and ex-command-line
+     highlight instead of the native selection color. */
+  [data-minivim="visual"]::selection {
+    background: color-mix(in oklch, var(--primary) 25%, transparent);
+  }
+  @keyframes minivim-caret-blink {
+    0% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.1;
+    }
+    100% {
+      opacity: 1;
+    }
+  }
+  /* Measured absolute caret for the canvas ex-command line: glides between
+     characters (eased), never affects text layout. */
+  .minivim-cmd-caret {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    border-radius: 1px;
+    background: color-mix(in oklch, var(--primary) 35%, transparent);
+    box-shadow: 0 0 0 1px var(--primary);
+    pointer-events: none;
+    transition:
+      left 85ms cubic-bezier(0.22, 1, 0.36, 1),
+      width 85ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: minivim-caret-blink 1.06s step-end infinite;
+  }
+  /* Insert mode: solid thin caret bar between characters. */
+  .minivim-cmd-caret--bar {
+    background: var(--primary);
+    box-shadow: none;
+    animation: none;
+  }
 }

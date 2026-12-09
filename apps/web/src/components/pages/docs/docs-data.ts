@@ -400,6 +400,11 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               ],
               [":present", "none", "Launch fullscreen presenter overlay"],
               [
+                ":settings",
+                "none",
+                "Open the settings page (the unsaved-changes prompt gates the exit when dirty)",
+              ],
+              [
                 ":export",
                 "none",
                 "Open browser print dialog formatted for landscape slide-per-page PDF",

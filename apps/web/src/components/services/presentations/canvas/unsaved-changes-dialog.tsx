@@ -12,6 +12,10 @@ import { useDialogKeyCommands } from "@/hooks/use-dialog-key-commands"
 
 interface UnsavedChangesDialogProps {
   open: boolean
+  /** Dialog title; defaults to the presentation copy. */
+  title?: string
+  /** Body copy; defaults to the presentation copy. */
+  description?: string
   /** Write the local copy to cloud, then continue. */
   onSave: () => void
   /** Drop local changes, then continue. */
@@ -22,6 +26,8 @@ interface UnsavedChangesDialogProps {
 
 export function UnsavedChangesDialog({
   open,
+  title = "Unsaved changes",
+  description = "This presentation has changes that were not written to the cloud yet. Continuing would discard them.",
   onSave,
   onDiscard,
   onCancel,
@@ -40,11 +46,8 @@ export function UnsavedChangesDialog({
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Unsaved changes</AlertDialogTitle>
-          <AlertDialogDescription>
-            This presentation has changes that were not written to the cloud
-            yet. Continuing would discard them.
-          </AlertDialogDescription>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel onClick={onCancel}>

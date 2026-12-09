@@ -13,6 +13,7 @@ import {
   type Slide,
 } from "@/components/services/presentations/canvas/vim-slides.types"
 import { Loading } from "@/components/ui/loading"
+import { useUserSettings } from "@/hooks/use-user-settings"
 import type {
   CloudConflictChoice,
   CloudWriteBase,
@@ -39,6 +40,7 @@ function PresentationEditor() {
 
   // Query keys are user-scoped: cached rows must never outlive the account.
   const presentationKey = ["presentation", user.id, id] as const
+  const settingsQuery = useUserSettings(user.id)
 
   const presentationQuery = useQuery({
     queryKey: presentationKey,
@@ -179,6 +181,9 @@ function PresentationEditor() {
         presentationId={presentation.public_id}
         title={presentation.title}
         onExitToDashboard={() => void navigate({ to: "/presentations" })}
+        onOpenSettings={() => void navigate({ to: "/settings" })}
+        confirmCloudWrites={settingsQuery.data?.confirm_cloud_writes ?? true}
+        showKeyHints={settingsQuery.data?.show_key_hints ?? true}
       />
     </>
   )
