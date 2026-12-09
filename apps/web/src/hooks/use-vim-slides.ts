@@ -17,11 +17,6 @@ import {
   setPresentationConflict,
   setPresentationDirty,
 } from "@/hooks/use-dirty-presentations"
-import {
-  readPresentationDraft,
-  removePresentationDraft,
-  writePresentationDraft,
-} from "@/lib/presentation-draft"
 export const LOGICAL_WIDTH = 960
 export const LOGICAL_HEIGHT = 540
 const SMALL_STEP = 8
@@ -696,23 +691,17 @@ export function useVimSlides({
   onCloudWrite,
   onExitToDashboard,
 }: UseVimSlidesOptions) {
-  const draftLoadedRef = useRef(false)
   // Cloud `last_modified` at the moment local last synced (loaded/saved) with
   // cloud. Cloud is authoritative: writes that base on anything else are stale
   // and must not silently overwrite cloud.
   const syncedLastModifiedRef = useRef<string | null>(cloudLastModified ?? null)
-  const [slides, setSlidesState] = useState<Slide[]>(() => {
-    const draft = readPresentationDraft(presentationId)
-    if (draft) {
-      draftLoadedRef.current = true
-      return normalizeSlides(draft.slides)
-    }
-    return normalizeSlides(
+  const [slides, setSlidesState] = useState<Slide[]>(() =>
+    normalizeSlides(
       cloudSlides && cloudSlides.length > 0
         ? cloudSlides
         : [createEmptySlide()],
-    )
-  })
+    ),
+  )
   const normalizedCloudSlides = useMemo(
     () => (cloudSlides ? normalizeSlides(cloudSlides) : null),
     [cloudSlides],
@@ -776,21 +765,12 @@ export function useVimSlides({
     lastSavedSnapshot,
     setSlides,
   ])
-  // Persist the local copy, including the cloud sync point it is based on.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: lastSavedSnapshot is an intentional trigger — a save that keeps slides identical must still refresh the draft's cloud sync point
-  useEffect(() => {
-    writePresentationDraft({
-      id: presentationId,
-      title: initialTitle,
-      slides,
-      updatedAt: Date.now(),
-      lastModified: syncedLastModifiedRef.current,
-    })
-  }, [initialTitle, presentationId, slides, lastSavedSnapshot])
   // Report per-presentation dirty state (local differs from last synced cloud
   // state) to the shared registry consumed by the presentations list.
   useEffect(() => {
-    setPresentationDirty(presentationId, hasUnsavedChanges)
+    setPresentationDirty(presentationId, hasUnsavedChanges, {
+      lastModified: syncedLastModifiedRef.current,
+    })
   }, [hasUnsavedChanges, presentationId])
   // Ref mirror of dirty state for synchronous checks (navigation guards must
   // not see a stale value right after a save in the same tick).
@@ -912,7 +892,8 @@ export function useVimSlides({
     [applyCloudState, onCloudWrite, showStatus],
   )
   const discardLocalChanges = useCallback(() => {
-    removePresentationDraft(presentationId)
+    // Unsaved buffer edits live only in memory; dropping the registry flags
+    // is all the cleanup needed.
     setPresentationDirty(presentationId, false)
     setPresentationConflict(presentationId, false)
     hasUnsavedChangesRef.current = false

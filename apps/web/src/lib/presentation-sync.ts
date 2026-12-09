@@ -1,60 +1,44 @@
 import type { Presentation } from "@vss/shared"
 import {
-  normalizeSlides,
-  type Slide,
-} from "@/components/services/presentations/canvas/vim-slides.types"
-import {
   clearPresentationConflict,
-  clearPresentationDirty,
+  getPresentationDirtyMeta,
   setPresentationConflict,
   setPresentationDirty,
 } from "@/hooks/use-dirty-presentations"
-import {
-  readPresentationDraft,
-  removePresentationDraft,
-} from "@/lib/presentation-draft"
 
 export type PresentationSyncOutcome = "clean" | "skipped" | "conflict"
 
 export interface PresentationsSyncSummary {
-  /** Local copies that were clean and adopted the cloud state. */
+  /** Presentations without unsaved edits; cloud state is authoritative. */
   clean: number
-  /** Dirty local copies left untouched (cloud unchanged since their sync). */
+  /** Presentations with unsaved edits, left untouched (cloud unchanged). */
   skipped: number
-  /** Dirty local copies whose cloud copy also changed since their sync. */
+  /** Presentations whose cloud copy also changed since their last sync. */
   conflicts: number
   total: number
 }
 
-const slidesEqual = (a: Slide[], b: Slide[]) =>
-  JSON.stringify(normalizeSlides(a)) === JSON.stringify(normalizeSlides(b))
-
 /**
- * Reconcile one presentation's local copy with the authoritative cloud row.
- * Clean local copies are overwritten by cloud; dirty local copies are never
- * overwritten and are flagged as a conflict when cloud changed since the
- * local copy's last sync.
+ * Reconcile a presentation's session state with the authoritative cloud row.
+ * Presentations with unsaved edits are never overwritten; they are flagged
+ * as a conflict when cloud changed since their last sync point.
  */
 function reconcilePresentation(
   presentation: Presentation,
 ): PresentationSyncOutcome {
   const id = presentation.public_id
-  const draft = readPresentationDraft(id)
-  const cloudSlides = Array.isArray(presentation.slides)
-    ? (presentation.slides as unknown as Slide[])
-    : []
 
-  if (!draft || slidesEqual(draft.slides, cloudSlides)) {
-    removePresentationDraft(id)
-    clearPresentationDirty(id)
+  if (!getPresentationDirtyMeta(id)) {
     clearPresentationConflict(id)
     return "clean"
   }
 
+  // Unsaved edits: never overwritten. Flag a conflict when cloud changed
+  // since the edits' last sync point.
   setPresentationDirty(id, true)
+  const syncPoint = getPresentationDirtyMeta(id)?.lastModified ?? null
   const conflict =
-    typeof draft.lastModified === "string"
-    && draft.lastModified !== presentation.last_modified
+    syncPoint !== null && syncPoint !== presentation.last_modified
   setPresentationConflict(id, conflict)
   return conflict ? "conflict" : "skipped"
 }
