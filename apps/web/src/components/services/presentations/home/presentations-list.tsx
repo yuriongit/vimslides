@@ -29,7 +29,6 @@ import {
   UpdatePresentationSheet,
   useUpdatePresentation,
 } from "@/components/services/presentations/home/presentations-update-form"
-import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
   PresentationsCmdBar,
@@ -65,15 +64,6 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { toast } from "@/components/ui/toast"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
-import {
-  usePresentationConflict,
-  usePresentationDirty,
-} from "@/hooks/use-dirty-presentations"
 import { usePresentationsLayout } from "@/hooks/use-presentations-layout"
 import type { ImportedPresentationData } from "@/lib/presentation-import"
 import { IMPORT_SOURCES, type ImportSource } from "@/lib/presentation-import"
@@ -118,40 +108,6 @@ function ImportMenu({
   )
 }
 
-/**
- * Per-item sync status: "conflict" when a dirty local copy's cloud copy also
- * changed since its last sync, "dirty" for plain unwritten changes.
- */
-function PresentationStatusBadge({ id }: { id: string }) {
-  const conflict = usePresentationConflict(id)
-  const dirty = usePresentationDirty(id)
-  if (conflict) {
-    return (
-      <Tooltip>
-        <TooltipTrigger
-          render={<Badge variant="destructive">Conflict</Badge>}
-        />
-        <TooltipContent>
-          Both your local copy and the cloud record changed since the last sync.
-          Writing either way loses work — open it and :w to resolve.
-        </TooltipContent>
-      </Tooltip>
-    )
-  }
-  if (!dirty) return null
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Badge variant="secondary" className="bg-chart-2/15 text-chart-2">
-            Dirty
-          </Badge>
-        }
-      />
-      <TooltipContent>Unwritten changes (:w writes to cloud)</TooltipContent>
-    </Tooltip>
-  )
-}
 export function PresentationsList({
   user,
   presentations,
@@ -460,10 +416,7 @@ export function PresentationsList({
                       />
                     </ItemHeader>
                     <ItemContent className="pt-4">
-                      <ItemTitle className="flex">
-                        <span className="truncate">{p.title}</span>
-                        <PresentationStatusBadge id={p.public_id} />
-                      </ItemTitle>
+                      <ItemTitle>{p.title}</ItemTitle>
                       <ItemDescription>
                         {p.description ?? "N/A"}
                       </ItemDescription>
@@ -493,7 +446,6 @@ export function PresentationsList({
                     <ItemContent className="min-w-0 flex-1">
                       <ItemTitle className="flex truncate">
                         <span className="truncate">{p.title}</span>
-                        <PresentationStatusBadge id={p.public_id} />
                       </ItemTitle>
                       <ItemDescription className="truncate">
                         {p.description ?? "N/A"}
