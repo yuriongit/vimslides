@@ -48,7 +48,7 @@ export function CloudConflictDialog({
         if (!next) onChoice("cancel")
       }}
     >
-      <AlertDialogContent className="auto-cols-fr">
+      <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>
             {mode === "confirm" ? "Write to cloud" : "Cloud copy changed"}
