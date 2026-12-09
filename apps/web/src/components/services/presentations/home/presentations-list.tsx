@@ -12,6 +12,7 @@ import type {
 import {
   ArrowUpDownIcon,
   ArrowUpRightIcon,
+  FileUpIcon,
   LayoutGridIcon,
   ListIcon,
   RefreshCcwIcon,
@@ -37,6 +38,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -62,15 +64,62 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { toast } from "@/components/ui/toast"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { usePresentationsLayout } from "@/hooks/use-presentations-layout"
+import type { ImportedPresentationData } from "@/lib/presentation-import"
+import { IMPORT_SOURCES, type ImportSource } from "@/lib/presentation-import"
+import { reconcileLocalPresentations } from "@/lib/presentation-sync"
 import { errorMessage } from "@/utils/error-messages"
 import { formatDate } from "@/utils/format-date"
+
+/**
+ * Extensible import menu: renders one item per registered import source.
+ * Importing creates the presentation in cloud immediately (clean baseline).
+ */
+function ImportMenu({
+  open,
+  onOpenChange,
+  onPick,
+  trigger,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onPick: (source: ImportSource) => void
+  trigger: React.ReactElement
+}) {
+  return (
+    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+      <DropdownMenuTrigger render={trigger} />
+      <DropdownMenuContent align="end" className="w-72">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Import from</DropdownMenuLabel>
+          {IMPORT_SOURCES.map((source) => (
+            <DropdownMenuItem key={source.id} onClick={() => onPick(source)}>
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <span>{source.label}</span>
+                <span className="text-xs font-normal text-muted-foreground">
+                  {source.description}
+                </span>
+              </div>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 export function PresentationsList({
   user,
   presentations,
   orderBy,
   onOrderChange,
   createFn,
+  importFn,
   syncFn,
   deleteFn,
   updateFn,
@@ -80,7 +129,12 @@ export function PresentationsList({
   orderBy: PresentationOrderBy
   onOrderChange: (order: PresentationOrderBy) => void
   createFn: UseMutateAsyncFunction<PresentationId, Error, PresentationInsert>
-  syncFn: () => Promise<unknown>
+  importFn: UseMutateAsyncFunction<
+    PresentationId,
+    Error,
+    ImportedPresentationData
+  >
+  syncFn: () => Promise<Presentation[]>
   deleteFn: UseMutateAsyncFunction<void, Error, PresentationId>
   updateFn: UseMutateAsyncFunction<Ok, Error, PresentationUpdate>
 }) {
@@ -99,6 +153,7 @@ export function PresentationsList({
   usePresentationsViewBar(openCmdBar, setOpenCmdBar)
   const [deleteTarget, setDeleteTarget] = useState<Presentation | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   function requestDelete(presentation: Presentation) {
     setDeleteTarget(presentation)
     setDeleteOpen(true)
@@ -116,14 +171,67 @@ export function PresentationsList({
     })
   }
   function syncPresentations() {
-    toast.promise(syncFn(), {
-      loading: "Syncing presentations",
+    toast.promise(
+      syncFn().then((presentations) =>
+        reconcileLocalPresentations(presentations),
+      ),
+      {
+        loading: "Syncing presentations",
+        error: (err) => ({
+          title: "Failed to sync presentations",
+          description: errorMessage(err),
+        }),
+        success: "Presentations synced",
+      },
+    )
+  }
+  // Runs an import source: pick/validate the data, then create the
+  // presentation in cloud (clean baseline) and open it.
+  async function runImport(source: ImportSource) {
+    setImportOpen(false)
+    let imported: ImportedPresentationData | null
+    try {
+      imported = await source.run()
+    } catch (err) {
+      toast.add({
+        type: "error",
+        title: "Import failed",
+        description: errorMessage(err),
+      })
+      return
+    }
+    if (!imported) return // user cancelled the source
+    toast.promise(importFn(imported), {
+      loading: `Importing "${imported.title}"`,
       error: (err) => ({
-        title: "Failed to sync presentations",
+        title: "Import failed",
         description: errorMessage(err),
       }),
-      success: "Presentations synced",
+      success: `Imported "${imported.title}"`,
     })
+  }
+  // `:import` / `:import <source>`: run a source directly (opens its picker);
+  // fall back to the menu for multiple sources or no match.
+  function handleImportCommand(sourceQuery?: string) {
+    const query = sourceQuery?.trim().toLowerCase()
+    if (query) {
+      const match = IMPORT_SOURCES.find(
+        (source) =>
+          source.id.startsWith(query)
+          || source.label.toLowerCase().includes(query),
+      )
+      if (match) {
+        runImport(match)
+        return
+      }
+    } else if (IMPORT_SOURCES.length === 1) {
+      const only = IMPORT_SOURCES[0]
+      if (only) {
+        runImport(only)
+        return
+      }
+    }
+    setImportOpen(true)
   }
   // Single handler shared by the order button and the `:order` command.
   function handleOrderKey(key: string) {
@@ -138,6 +246,7 @@ export function PresentationsList({
   }
   const commands = definePresentationCommands({
     onCreate: openCreatePresentation,
+    onImport: handleImportCommand,
     onEdit: openUpdatePresentation,
     onOpen: (presentation) =>
       void navigate({
@@ -182,30 +291,48 @@ export function PresentationsList({
               </header>
             </div>
             <div className="flex items-center gap-1">
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={
-                  layout === "grid"
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={
+                        layout === "grid"
+                          ? "Switch to list layout"
+                          : "Switch to grid layout"
+                      }
+                      onClick={() =>
+                        setLayout((l) => (l === "grid" ? "list" : "grid"))
+                      }
+                    >
+                      {layout === "grid" ? <ListIcon /> : <LayoutGridIcon />}
+                    </Button>
+                  }
+                />
+                <TooltipContent>
+                  {layout === "grid"
                     ? "Switch to list layout"
-                    : "Switch to grid layout"
-                }
-                onClick={() =>
-                  setLayout((l) => (l === "grid" ? "list" : "grid"))
-                }
-              >
-                {layout === "grid" ? <ListIcon /> : <LayoutGridIcon />}
-              </Button>
+                    : "Switch to grid layout"}
+                </TooltipContent>
+              </Tooltip>
               <DropdownMenu>
-                <DropdownMenuTrigger
-                  className={buttonVariants({
-                    variant: "ghost",
-                    size: "icon",
-                  })}
-                  aria-label="Order presentations"
-                >
-                  <ArrowUpDownIcon />
-                </DropdownMenuTrigger>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <DropdownMenuTrigger
+                        className={buttonVariants({
+                          variant: "ghost",
+                          size: "icon",
+                        })}
+                        aria-label="Order presentations"
+                      >
+                        <ArrowUpDownIcon />
+                      </DropdownMenuTrigger>
+                    }
+                  />
+                  <TooltipContent>Order presentations</TooltipContent>
+                </Tooltip>
                 <DropdownMenuContent align="end" className={"w-40"}>
                   <DropdownMenuGroup>
                     <DropdownMenuLabel>Order by</DropdownMenuLabel>
@@ -238,14 +365,42 @@ export function PresentationsList({
                   </DropdownMenuGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Sync presentations"
-                onClick={syncPresentations}
-              >
-                <RefreshCcwIcon />
-              </Button>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Sync presentations"
+                      onClick={syncPresentations}
+                    >
+                      <RefreshCcwIcon />
+                    </Button>
+                  }
+                />
+                <TooltipContent>Sync presentations</TooltipContent>
+              </Tooltip>
+              <ImportMenu
+                open={importOpen}
+                onOpenChange={setImportOpen}
+                onPick={runImport}
+                trigger={
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Import presentation"
+                        >
+                          <FileUpIcon />
+                        </Button>
+                      }
+                    />
+                    <TooltipContent>Import presentation</TooltipContent>
+                  </Tooltip>
+                }
+              />
               <CreatePresentationSheet
                 toggleBtn={true}
                 open={open}
@@ -312,7 +467,9 @@ export function PresentationsList({
                     aria-label={`Open ${p.title}`}
                   >
                     <ItemContent className="min-w-0 flex-1">
-                      <ItemTitle className="truncate">{p.title}</ItemTitle>
+                      <ItemTitle className="flex truncate">
+                        <span className="truncate">{p.title}</span>
+                      </ItemTitle>
                       <ItemDescription className="truncate">
                         {p.description ?? "N/A"}
                       </ItemDescription>
@@ -351,6 +508,16 @@ export function PresentationsList({
               open={open}
               onOpenChange={setOpen}
               onSubmit={createPresentation}
+            />
+            <ImportMenu
+              open={importOpen}
+              onOpenChange={setImportOpen}
+              onPick={runImport}
+              trigger={
+                <Button variant="outline" size={"sm"}>
+                  <FileUpIcon /> Import
+                </Button>
+              }
             />
             <Button variant="ghost">
               {}

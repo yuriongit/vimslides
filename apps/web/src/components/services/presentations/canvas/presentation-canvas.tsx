@@ -1,3 +1,4 @@
+import { useBlocker } from "@tanstack/react-router"
 import {
   AlignCenter,
   AlignLeft,
@@ -15,7 +16,13 @@ import {
   X,
 } from "lucide-react"
 import { animate, motion } from "motion/react"
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import type { PanelImperativeHandle } from "react-resizable-panels"
 import { Button } from "@/components/ui/button"
 import {
@@ -26,12 +33,20 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import {
+  type CloudWriteBase,
+  type CloudWriteResult,
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
   useVimSlides,
   type WhichKeyState,
 } from "@/hooks/use-vim-slides"
 import { cn } from "@/lib/utils"
+import { UnsavedChangesDialog } from "./unsaved-changes-dialog"
 import {
   type CanvasBox,
   type EditorScope,
@@ -49,7 +64,11 @@ interface PresentationCanvasProps {
   presentationId: string
   title?: string
   initialCloudSlides?: Slide[]
-  onCloudWrite?: (slides: Slide[]) => Promise<void> | void
+  cloudLastModified?: string | null
+  onCloudWrite?: (
+    slides: Slide[],
+    base: CloudWriteBase,
+  ) => Promise<CloudWriteResult>
   onExitToDashboard?: () => void
 }
 const PRESET_COLORS = [
@@ -205,6 +224,7 @@ export function PresentationCanvas({
   presentationId,
   title = "Untitled Presentation",
   initialCloudSlides,
+  cloudLastModified,
   onCloudWrite,
   onExitToDashboard,
 }: PresentationCanvasProps) {
@@ -231,6 +251,10 @@ export function PresentationCanvas({
     statusMessage,
     isErrorStatus,
     hasUnsavedChanges,
+    getIsDirty,
+    cloudConflict,
+    saveToCloud,
+    discardLocalChanges,
     zoom,
     zoomIn,
     zoomOut,
@@ -246,9 +270,74 @@ export function PresentationCanvas({
     presentationId,
     initialTitle: title,
     cloudSlides: initialCloudSlides,
+    cloudLastModified,
     onCloudWrite,
-    onExitToDashboard,
+    onExitToDashboard: () => requestExitRef.current(),
   })
+  // Unsaved-changes gate: intercepts any exit that would discard local edits
+  // (route navigation via the blocker, `:q`, `:wq` after a failed write).
+  const [leaveGate, setLeaveGate] = useState<{
+    proceed: () => void
+    reset: () => void
+  } | null>(null)
+  const exitToDashboardRef = useRef(onExitToDashboard)
+  useEffect(() => {
+    exitToDashboardRef.current = onExitToDashboard
+  }, [onExitToDashboard])
+  const requestExitRef = useRef<() => void>(() => {})
+  const requestExit = useCallback(() => {
+    if (getIsDirty()) {
+      setLeaveGate({
+        proceed: () => exitToDashboardRef.current?.(),
+        reset: () => {},
+      })
+      return
+    }
+    exitToDashboardRef.current?.()
+  }, [getIsDirty])
+  useEffect(() => {
+    requestExitRef.current = requestExit
+  }, [requestExit])
+  const blocker = useBlocker({
+    shouldBlockFn: () => getIsDirty(),
+    enableBeforeUnload: true,
+    withResolver: true,
+  })
+  const blockerRef = useRef(blocker)
+  const { status: blockerStatus } = blocker
+  useEffect(() => {
+    blockerRef.current = blocker
+  }, [blocker])
+  useEffect(() => {
+    if (blockerStatus !== "blocked") return
+    setLeaveGate({
+      proceed: () => blockerRef.current.proceed?.(),
+      reset: () => blockerRef.current.reset?.(),
+    })
+  }, [blockerStatus])
+
+  async function handleSaveAndContinue() {
+    const gate = leaveGate
+    setLeaveGate(null)
+    if (!gate) return
+    const outcome = await saveToCloud(false)
+    if (outcome === "cancelled") {
+      gate.reset()
+      return
+    }
+    gate.proceed()
+  }
+  function handleDiscardAndContinue() {
+    const gate = leaveGate
+    setLeaveGate(null)
+    discardLocalChanges()
+    gate?.proceed()
+  }
+  function handleCancelLeave() {
+    const gate = leaveGate
+    setLeaveGate(null)
+    gate?.reset()
+  }
   const [showKeymapGuide, setShowKeymapGuide] = useState(false)
   const [filmstripOpen, setFilmstripOpen] = useState(true)
   const [filmstripMounted, setFilmstripMounted] = useState(true)
@@ -376,6 +465,12 @@ export function PresentationCanvas({
   const activeAlign: TextAlign = selectedTextBox?.align ?? "left"
   return (
     <>
+      <UnsavedChangesDialog
+        open={leaveGate !== null}
+        onSave={() => void handleSaveAndContinue()}
+        onDiscard={handleDiscardAndContinue}
+        onCancel={handleCancelLeave}
+      />
       <main className="h-[85dvh] w-full text-foreground print:hidden">
         <style>{`
         @media print {
@@ -841,19 +936,52 @@ export function PresentationCanvas({
                 />
               )}
               <div className="z-10 flex items-center justify-between border-t border-border bg-secondary px-3 py-1.5 backdrop-blur-md">
-                <div className="flex items-center gap-2 font-mono text-xs font-medium">
+                <div className="flex items-center gap-2 text-xs font-medium">
                   <ModeBadge mode={mode} />
                   <ScopeBadge scope={scope} />
+                  {cloudConflict && (
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <span
+                            className={cn(
+                              "rounded border px-1.5 py-0.5 text-xs font-medium",
+                              "border-destructive/30 bg-destructive/10 text-destructive",
+                              "uppercase",
+                            )}
+                          >
+                            Conflict
+                          </span>
+                        }
+                      />
+                      <TooltipContent>
+                        The cloud record changed since your last sync. Saving
+                        now would ask how to resolve it.
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
                   {hasUnsavedChanges && (
-                    <span
-                      className="rounded border border-chart-2/30 bg-chart-2/15 px-1.5 py-0.5 text-xs text-chart-2"
-                      title="Unsaved local draft (:w to write to cloud)"
-                    >
-                      [+]
-                    </span>
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <span
+                            className={cn(
+                              "rounded border px-1.5 py-0.5 text-xs font-medium",
+                              "border-chart-2/30 bg-chart-2/15 text-chart-2",
+                              "uppercase",
+                            )}
+                          >
+                            Dirty
+                          </span>
+                        }
+                      />
+                      <TooltipContent>
+                        Unwritten changes (:w writes to cloud)
+                      </TooltipContent>
+                    </Tooltip>
                   )}
                   {mode === "COMMAND" ? (
-                    <span className="text-foreground font-semibold">
+                    <span className="text-foreground font-mono font-semibold">
                       :{commandBuffer}█
                     </span>
                   ) : (
