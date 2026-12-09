@@ -12,6 +12,7 @@ import type {
 import {
   ArrowUpDownIcon,
   ArrowUpRightIcon,
+  FileUpIcon,
   LayoutGridIcon,
   ListIcon,
   RefreshCcwIcon,
@@ -38,6 +39,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -68,9 +70,48 @@ import {
   usePresentationDirty,
 } from "@/hooks/use-dirty-presentations"
 import { usePresentationsLayout } from "@/hooks/use-presentations-layout"
+import type { ImportedPresentationData } from "@/lib/presentation-import"
+import { IMPORT_SOURCES, type ImportSource } from "@/lib/presentation-import"
 import { reconcileLocalPresentations } from "@/lib/presentation-sync"
 import { errorMessage } from "@/utils/error-messages"
 import { formatDate } from "@/utils/format-date"
+
+/**
+ * Extensible import menu: renders one item per registered import source.
+ * Importing creates the presentation in cloud immediately (clean baseline).
+ */
+function ImportMenu({
+  open,
+  onOpenChange,
+  onPick,
+  trigger,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onPick: (source: ImportSource) => void
+  trigger: React.ReactElement
+}) {
+  return (
+    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+      <DropdownMenuTrigger render={trigger} />
+      <DropdownMenuContent align="end" className="w-72">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Import from</DropdownMenuLabel>
+          {IMPORT_SOURCES.map((source) => (
+            <DropdownMenuItem key={source.id} onClick={() => onPick(source)}>
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <span>{source.label}</span>
+                <span className="text-xs font-normal text-muted-foreground">
+                  {source.description}
+                </span>
+              </div>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
 
 /**
  * Per-item sync status: "conflict" when a dirty local copy's cloud copy also
@@ -105,6 +146,7 @@ export function PresentationsList({
   orderBy,
   onOrderChange,
   createFn,
+  importFn,
   syncFn,
   deleteFn,
   updateFn,
@@ -114,6 +156,11 @@ export function PresentationsList({
   orderBy: PresentationOrderBy
   onOrderChange: (order: PresentationOrderBy) => void
   createFn: UseMutateAsyncFunction<PresentationId, Error, PresentationInsert>
+  importFn: UseMutateAsyncFunction<
+    PresentationId,
+    Error,
+    ImportedPresentationData
+  >
   syncFn: () => Promise<Presentation[]>
   deleteFn: UseMutateAsyncFunction<void, Error, PresentationId>
   updateFn: UseMutateAsyncFunction<Ok, Error, PresentationUpdate>
@@ -133,6 +180,7 @@ export function PresentationsList({
   usePresentationsViewBar(openCmdBar, setOpenCmdBar)
   const [deleteTarget, setDeleteTarget] = useState<Presentation | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   function requestDelete(presentation: Presentation) {
     setDeleteTarget(presentation)
     setDeleteOpen(true)
@@ -178,6 +226,54 @@ export function PresentationsList({
       },
     )
   }
+  // Runs an import source: pick/validate the data, then create the
+  // presentation in cloud (clean baseline) and open it.
+  async function runImport(source: ImportSource) {
+    setImportOpen(false)
+    let imported: ImportedPresentationData | null
+    try {
+      imported = await source.run()
+    } catch (err) {
+      toast.add({
+        type: "error",
+        title: "Import failed",
+        description: errorMessage(err),
+      })
+      return
+    }
+    if (!imported) return // user cancelled the source
+    toast.promise(importFn(imported), {
+      loading: `Importing "${imported.title}"`,
+      error: (err) => ({
+        title: "Import failed",
+        description: errorMessage(err),
+      }),
+      success: `Imported "${imported.title}"`,
+    })
+  }
+  // `:import` / `:import <source>`: run a source directly (opens its picker);
+  // fall back to the menu for multiple sources or no match.
+  function handleImportCommand(sourceQuery?: string) {
+    const query = sourceQuery?.trim().toLowerCase()
+    if (query) {
+      const match = IMPORT_SOURCES.find(
+        (source) =>
+          source.id.startsWith(query)
+          || source.label.toLowerCase().includes(query),
+      )
+      if (match) {
+        runImport(match)
+        return
+      }
+    } else if (IMPORT_SOURCES.length === 1) {
+      const only = IMPORT_SOURCES[0]
+      if (only) {
+        runImport(only)
+        return
+      }
+    }
+    setImportOpen(true)
+  }
   // Single handler shared by the order button and the `:order` command.
   function handleOrderKey(key: string) {
     if (key === "lastModified" || key === "createdAt") {
@@ -191,6 +287,7 @@ export function PresentationsList({
   }
   const commands = definePresentationCommands({
     onCreate: openCreatePresentation,
+    onImport: handleImportCommand,
     onEdit: openUpdatePresentation,
     onOpen: (presentation) =>
       void navigate({
@@ -299,6 +396,20 @@ export function PresentationsList({
               >
                 <RefreshCcwIcon />
               </Button>
+              <ImportMenu
+                open={importOpen}
+                onOpenChange={setImportOpen}
+                onPick={runImport}
+                trigger={
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Import presentation"
+                  >
+                    <FileUpIcon />
+                  </Button>
+                }
+              />
               <CreatePresentationSheet
                 toggleBtn={true}
                 open={open}
@@ -410,6 +521,16 @@ export function PresentationsList({
               open={open}
               onOpenChange={setOpen}
               onSubmit={createPresentation}
+            />
+            <ImportMenu
+              open={importOpen}
+              onOpenChange={setImportOpen}
+              onPick={runImport}
+              trigger={
+                <Button variant="outline" size={"sm"}>
+                  <FileUpIcon /> Import
+                </Button>
+              }
             />
             <Button variant="ghost">
               {}

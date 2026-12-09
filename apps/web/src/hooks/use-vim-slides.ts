@@ -17,6 +17,7 @@ import {
   setPresentationConflict,
   setPresentationDirty,
 } from "@/hooks/use-dirty-presentations"
+import { downloadPresentationSlides } from "@/lib/presentation-export"
 export const LOGICAL_WIDTH = 960
 export const LOGICAL_HEIGHT = 540
 const SMALL_STEP = 8
@@ -1491,7 +1492,18 @@ export function useVimSlides({
           case "w!":
           case "write!":
           case "W!": {
-            const outcome = await writeToCloud(cmd.endsWith("!"))
+            const force = cmd.endsWith("!")
+            // A clean buffer still means something to write when it diverges
+            // from the cloud row (e.g. resolving a divergence): only a true
+            // cloud no-op E37s.
+            const divergentFromCloud =
+              cloudKey !== null
+              && JSON.stringify(slidesRef.current) !== cloudKey
+            if (!hasUnsavedChanges && !divergentFromCloud && !force) {
+              showStatus("E37: No changes to save", true)
+              break
+            }
+            const outcome = await writeToCloud(force)
             if (outcome === "saved") {
               showStatus(
                 `"${initialTitle}" ${slidesRef.current.length} slides written to cloud`,
@@ -1505,7 +1517,15 @@ export function useVimSlides({
           case "wq!":
           case "Wq":
           case "Wq!": {
-            const outcome = await writeToCloud(cmd.endsWith("!"))
+            const force = cmd.endsWith("!")
+            const divergentFromCloud =
+              cloudKey !== null
+              && JSON.stringify(slidesRef.current) !== cloudKey
+            if (!hasUnsavedChanges && !divergentFromCloud && !force) {
+              showStatus("E37: No changes to save", true)
+              break
+            }
+            const outcome = await writeToCloud(force)
             if (outcome === "saved") {
               showStatus("Written. Leaving presentation...")
               onExitToDashboard?.()
@@ -1549,8 +1569,25 @@ export function useVimSlides({
             break
           }
           case "export": {
-            showStatus("Preparing PDF export...")
-            window.print()
+            const format = arg.trim().toLowerCase()
+            if (format === "raw") {
+              // Download the slides in the exact JSON structure of the
+              // database `slides` column.
+              const file = downloadPresentationSlides(
+                initialTitle,
+                slidesRef.current,
+              )
+              if (file) {
+                showStatus(`"${initialTitle}" written to ${file} (local file)`)
+              } else {
+                showStatus("E212: Can't write presentation to file", true)
+              }
+            } else if (format === "pdf") {
+              showStatus("Preparing PDF export...")
+              window.print()
+            } else {
+              showStatus("Usage: :export raw|pdf", true)
+            }
             break
           }
           case "img":
@@ -1789,6 +1826,7 @@ export function useVimSlides({
       addSlide,
       changeBoxStackOrder,
       commitSlides,
+      cloudKey,
       deleteSlide,
       discardLocalChanges,
       duplicateSlide,
