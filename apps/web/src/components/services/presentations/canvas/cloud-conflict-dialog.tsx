@@ -14,6 +14,11 @@ import { formatDate } from "@/utils/format-date"
 
 interface CloudConflictDialogProps {
   open: boolean
+  /**
+   * "confirm": plain write confirmation (Write / Cancel). "conflict": the
+   * cloud copy moved since the last sync (Overwrite / Load / Cancel).
+   */
+  mode: "confirm" | "conflict"
   cloudLastModified?: string | null
   /** Resolves the pending cloud write with the user's choice. */
   onChoice: (choice: CloudConflictChoice) => void
@@ -21,14 +26,21 @@ interface CloudConflictDialogProps {
 
 export function CloudConflictDialog({
   open,
+  mode,
   cloudLastModified,
   onChoice,
 }: CloudConflictDialogProps) {
-  // o = overwrite cloud, l = load cloud copy, Esc = cancel.
-  useDialogKeyCommands(open, {
-    o: () => onChoice("overwrite"),
-    l: () => onChoice("reload"),
-  })
+  // w = write (confirm mode), o = overwrite cloud / l = load cloud copy
+  // (conflict mode), Esc = cancel.
+  useDialogKeyCommands(
+    open,
+    mode === "confirm"
+      ? { w: () => onChoice("write") }
+      : {
+          o: () => onChoice("overwrite"),
+          l: () => onChoice("reload"),
+        },
+  )
   return (
     <AlertDialog
       open={open}
@@ -38,15 +50,25 @@ export function CloudConflictDialog({
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Cloud copy changed</AlertDialogTitle>
+          <AlertDialogTitle>
+            {mode === "confirm" ? "Write to cloud" : "Cloud copy changed"}
+          </AlertDialogTitle>
           <AlertDialogDescription>
-            The cloud copy was modified
-            {cloudLastModified ? ` at ${formatDate(cloudLastModified)}` : ""}{" "}
-            since your last sync. Saving now would overwrite it.
-            <br />
-            <br />
-            Additionally, loading the cloud copy would overwrite your local
-            changes.
+            {mode === "confirm" ? (
+              <>This will write your slides to the cloud copy.</>
+            ) : (
+              <>
+                The cloud copy was modified
+                {cloudLastModified
+                  ? ` at ${formatDate(cloudLastModified)}`
+                  : ""}{" "}
+                since your last sync. Saving now would overwrite it.
+                <br />
+                <br />
+                Additionally, loading the cloud copy would overwrite your local
+                changes.
+              </>
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -56,16 +78,27 @@ export function CloudConflictDialog({
               Esc
             </span>
           </AlertDialogCancel>
-          <AlertDialogAction
-            variant="outline"
-            shortcut="L"
-            onClick={() => onChoice("reload")}
-          >
-            Load cloud copy
-          </AlertDialogAction>
-          <AlertDialogAction shortcut="O" onClick={() => onChoice("overwrite")}>
-            Overwrite cloud
-          </AlertDialogAction>
+          {mode === "confirm" ? (
+            <AlertDialogAction shortcut="W" onClick={() => onChoice("write")}>
+              Write
+            </AlertDialogAction>
+          ) : (
+            <>
+              <AlertDialogAction
+                variant="outline"
+                shortcut="L"
+                onClick={() => onChoice("reload")}
+              >
+                Load cloud copy
+              </AlertDialogAction>
+              <AlertDialogAction
+                shortcut="O"
+                onClick={() => onChoice("overwrite")}
+              >
+                Overwrite cloud
+              </AlertDialogAction>
+            </>
+          )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

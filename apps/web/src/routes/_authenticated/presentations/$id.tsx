@@ -13,7 +13,11 @@ import {
   type Slide,
 } from "@/components/services/presentations/canvas/vim-slides.types"
 import { Loading } from "@/components/ui/loading"
-import type { CloudWriteBase, CloudWriteResult } from "@/hooks/use-vim-slides"
+import type {
+  CloudConflictChoice,
+  CloudWriteBase,
+  CloudWriteResult,
+} from "@/hooks/use-vim-slides"
 import { getAuthHeaders } from "@/lib/auth/get-auth-headers"
 import { api } from "@/lib/clients/api/api.client"
 
@@ -27,8 +31,10 @@ function PresentationEditor() {
   const queryClient = useQueryClient()
   const { user } = useRouteContext({ from: "/_authenticated" })
   const isValidId = z.uuid().safeParse(id).success
-  const [conflict, setConflict] = useState<{
-    resolve: (choice: "overwrite" | "reload" | "cancel") => void
+  const [dialog, setDialog] = useState<{
+    mode: "confirm" | "conflict"
+    cloudLastModified?: string | null
+    resolve: (choice: CloudConflictChoice) => void
   } | null>(null)
 
   // Query keys are user-scoped: cached rows must never outlive the account.
@@ -70,11 +76,6 @@ function PresentationEditor() {
     return data
   }
 
-  function resolveConflict(choice: "overwrite" | "reload" | "cancel") {
-    conflict?.resolve(choice)
-    setConflict(null)
-  }
-
   if (!isValidId) return <p>Invalid presentation</p>
   if (presentationQuery.isLoading) return <Loading />
   if (presentationQuery.isError || !presentationQuery.data) {
@@ -88,40 +89,45 @@ function PresentationEditor() {
 
   // Cloud is authoritative: before pushing, detect a stale base (cloud moved
   // since local's last sync) and let the user decide instead of silently
-  // overwriting.
+  // overwriting. Ex-command writes (`base.confirm`) also confirm the write
+  // itself — the setting that disables this confirmation will plug in here.
   async function handleCloudWrite(
     slides: Slide[],
     base: CloudWriteBase,
   ): Promise<CloudWriteResult> {
-    const fresh = await fetchPresentation(presentation.public_id)
-    const freshSlides = Array.isArray(fresh.slides)
-      ? (fresh.slides as unknown as Slide[])
-      : []
-    // A `last_modified` bump without a slides change (metadata edits,
-    // redundant writes) is not a conflict — only diverging content is.
-    const contentMatches =
-      base.slidesKey === JSON.stringify(normalizeSlides(freshSlides))
-    const stale =
-      base.lastModified !== null
-      && fresh.last_modified !== base.lastModified
-      && !contentMatches
+    if (!base.force) {
+      const fresh = await fetchPresentation(presentation.public_id)
+      const freshSlides = Array.isArray(fresh.slides)
+        ? (fresh.slides as unknown as Slide[])
+        : []
+      // A `last_modified` bump without a slides change (metadata edits,
+      // redundant writes) is not a conflict — only diverging content is.
+      const contentMatches =
+        base.slidesKey === JSON.stringify(normalizeSlides(freshSlides))
+      const stale =
+        base.lastModified !== null
+        && fresh.last_modified !== base.lastModified
+        && !contentMatches
 
-    if (stale && !base.force) {
-      const choice = await new Promise<"overwrite" | "reload" | "cancel">(
-        (resolve) => {
-          setConflict({ resolve })
-        },
-      )
-      if (choice === "cancel") return { status: "cancelled" }
-      if (choice === "reload") {
-        await queryClient.refetchQueries({ queryKey: presentationKey })
-        return {
-          status: "reloaded",
-          slides: Array.isArray(fresh.slides)
-            ? (fresh.slides as unknown as Slide[])
-            : [],
-          lastModified: fresh.last_modified,
+      if (base.confirm || stale) {
+        const choice = await new Promise<CloudConflictChoice>((resolve) => {
+          setDialog({
+            mode: stale ? "conflict" : "confirm",
+            cloudLastModified: stale ? fresh.last_modified : null,
+            resolve,
+          })
+        })
+        if (choice === "cancel") return { status: "cancelled" }
+        if (choice === "reload") {
+          await queryClient.refetchQueries({ queryKey: presentationKey })
+          return {
+            status: "reloaded",
+            slides: freshSlides,
+            lastModified: fresh.last_modified,
+          }
         }
+        // "write" (confirmed plain write) and "overwrite" fall through to
+        // the PATCH below.
       }
     }
 
@@ -153,11 +159,18 @@ function PresentationEditor() {
     return { status: "saved", slides, lastModified: data.last_modified }
   }
 
+  function resolveDialog(choice: CloudConflictChoice) {
+    dialog?.resolve(choice)
+    setDialog(null)
+  }
+
   return (
     <>
       <CloudConflictDialog
-        open={conflict !== null}
-        onChoice={resolveConflict}
+        open={dialog !== null}
+        mode={dialog?.mode ?? "confirm"}
+        cloudLastModified={dialog?.cloudLastModified}
+        onChoice={resolveDialog}
       />
       <PresentationCanvas
         initialCloudSlides={cloudSlides}

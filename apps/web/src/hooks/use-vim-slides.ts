@@ -50,15 +50,17 @@ export interface WhichKeyState {
   title: string
   bindings: WhichKeyBinding[]
 }
-/** User's choice when the cloud copy changed since local's last sync. */
-export type CloudConflictChoice = "overwrite" | "reload" | "cancel"
+/** User's choice when a cloud write needs confirmation or conflict resolution. */
+export type CloudConflictChoice = "write" | "overwrite" | "reload" | "cancel"
 export interface CloudWriteBase {
   /** Cloud `last_modified` at the moment local last synced with cloud. */
   lastModified: string | null
   /** JSON of the saved baseline slides, for content-level staleness checks. */
   slidesKey: string
-  /** Skip the stale-base conflict prompt and overwrite cloud (`:w!`). */
+  /** Skip the conflict prompt and overwrite cloud (`:w!`). */
   force: boolean
+  /** Show the write-confirmation prompt (ex commands; a settings toggle later). */
+  confirm: boolean
 }
 export type CloudWriteResult =
   | { status: "saved"; slides: Slide[]; lastModified: string }
@@ -784,11 +786,17 @@ export function useVimSlides({
     setSyncedLastModified,
   ])
   // Report per-presentation dirty state (local differs from last synced cloud
-  // state) to the shared registry consumed by the presentations list.
+  // state) to the shared registry consumed by the presentations list. The
+  // cleanup syncs the registry on unmount: exits that happen in the same
+  // tick as a save (e.g. `:wq`) can unmount before the clean state commits.
   useEffect(() => {
     setPresentationDirty(presentationId, hasUnsavedChanges, {
       lastModified: syncedLastModifiedRef.current,
     })
+    return () => {
+      setPresentationDirty(presentationId, false)
+      setPresentationConflict(presentationId, false)
+    }
   }, [hasUnsavedChanges, presentationId])
   // Ref mirror of dirty state for synchronous checks (navigation guards must
   // not see a stale value right after a save in the same tick).
@@ -871,21 +879,29 @@ export function useVimSlides({
   const applyCloudState = useCallback(
     (next: Slide[], lastModified: string) => {
       // Cloud is authoritative after a write: adopt its returned state as
-      // both local content and the saved baseline.
+      // both local content and the saved baseline. Clear the registry flag
+      // synchronously — exits in the same tick can unmount before the clean
+      // state would otherwise be reported.
       const normalized = normalizeSlides(next)
       if (JSON.stringify(normalized) !== JSON.stringify(slidesRef.current)) {
         setSlides(normalized)
         undoRef.current = []
         redoRef.current = []
       }
+      setPresentationDirty(presentationId, false)
       setLastSavedSnapshot(JSON.stringify(normalized))
       setSyncedLastModified(lastModified)
       hasUnsavedChangesRef.current = false
     },
-    [setSlides, setSyncedLastModified],
+    [presentationId, setSlides, setSyncedLastModified],
   )
   const writeToCloud = useCallback(
-    async (force: boolean): Promise<"saved" | "reloaded" | "cancelled"> => {
+    async (
+      force: boolean,
+      // Ex-command writes confirm first; the unsaved-changes dialog's Save
+      // has already been confirmed by that dialog.
+      confirm = false,
+    ): Promise<"saved" | "reloaded" | "cancelled"> => {
       try {
         if (!onCloudWrite) {
           showStatus("E212: Can't write to cloud (changes kept locally)", true)
@@ -896,6 +912,7 @@ export function useVimSlides({
           lastModified: syncedLastModifiedRef.current,
           slidesKey: lastSavedSnapshot,
           force,
+          confirm,
         })
         if (result.status === "cancelled") {
           showStatus("Write cancelled (changes kept locally)", true)
@@ -1511,17 +1528,16 @@ export function useVimSlides({
           case "write!":
           case "W!": {
             const force = cmd.endsWith("!")
-            // A clean buffer still means something to write when it diverges
-            // from the cloud row (e.g. resolving a divergence): only a true
-            // cloud no-op E37s.
+            // Bang skips the write confirmation and conflict prompts, but
+            // never writes when there is nothing to write.
             const divergentFromCloud =
               cloudKey !== null
               && JSON.stringify(slidesRef.current) !== cloudKey
-            if (!hasUnsavedChanges && !divergentFromCloud && !force) {
+            if (!hasUnsavedChanges && !divergentFromCloud) {
               showStatus("E37: No changes to save", true)
               break
             }
-            const outcome = await writeToCloud(force)
+            const outcome = await writeToCloud(force, true)
             if (outcome === "saved") {
               showStatus(
                 `"${initialTitle}" ${slidesRef.current.length} slides written to cloud`,
@@ -1539,11 +1555,11 @@ export function useVimSlides({
             const divergentFromCloud =
               cloudKey !== null
               && JSON.stringify(slidesRef.current) !== cloudKey
-            if (!hasUnsavedChanges && !divergentFromCloud && !force) {
+            if (!hasUnsavedChanges && !divergentFromCloud) {
               showStatus("E37: No changes to save", true)
               break
             }
-            const outcome = await writeToCloud(force)
+            const outcome = await writeToCloud(force, true)
             if (outcome === "saved") {
               showStatus("Written. Leaving presentation...")
               onExitToDashboard?.()
@@ -1558,7 +1574,7 @@ export function useVimSlides({
           case "exit": {
             if (
               !hasUnsavedChanges
-              || (await writeToCloud(false)) !== "cancelled"
+              || (await writeToCloud(false, true)) !== "cancelled"
             ) {
               onExitToDashboard?.()
             }

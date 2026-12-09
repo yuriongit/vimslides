@@ -981,7 +981,7 @@ export function PresentationCanvas({
                     </Tooltip>
                   )}
                   {mode === "COMMAND" ? (
-                    <span className="text-foreground font-semibold">
+                    <span className="text-foreground font-mono font-semibold">
                       :{commandBuffer}█
                     </span>
                   ) : (

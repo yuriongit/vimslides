@@ -371,12 +371,12 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               [
                 ":w",
                 ":write",
-                "Write unsaved changes to cloud and clear Dirty (errors with E37 when the buffer matches cloud)",
+                "Confirm and write unsaved changes to cloud (errors with E37 when the buffer matches cloud; :w! skips the confirmation)",
               ],
               [
                 ":wq",
                 "ZZ",
-                "Write slides to cloud and return to /presentations (errors if there is nothing to save)",
+                "Confirm, write slides to cloud, and return to /presentations (:wq! skips the confirmation)",
               ],
               [
                 ":x",

@@ -48,8 +48,11 @@ only from the root. There is no test suite configured.
   aligned with `apps/api` and `@vss/shared`.
 - `_authenticated.tsx` guards routes with `supabase.auth.getSession()` and exposes `user` through
   route context.
-- Edits live in memory (no `localStorage` for presentation data); `:w`/`:wq` clear Dirty and error
-  with E37 when the buffer matches cloud, but still write clean buffers that diverge from cloud.
+- Edits live in memory (no `localStorage` for presentation data); `:w`/`:wq` confirm the write first
+  (W/Esc keys; `:w!`/`:wq!` skip the confirmation — the setting that disables it will plug into
+  `handleCloudWrite`), clear Dirty, and error with E37 when the buffer matches cloud — bang never
+  bypasses that check, so no empty writes reach the DB. Clean buffers that diverge from cloud still
+  write.
   `:export raw` downloads the slides JSON, `:export pdf` prints. `:import [source]` runs an import
   source directly; imports save to cloud immediately (clean baseline). Cloud writes are explicit
   via ex commands such as `:w`, `:wq`, and `:x`.
