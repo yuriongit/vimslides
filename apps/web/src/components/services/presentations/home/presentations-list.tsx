@@ -64,6 +64,11 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { toast } from "@/components/ui/toast"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { usePresentationsLayout } from "@/hooks/use-presentations-layout"
 import type { ImportedPresentationData } from "@/lib/presentation-import"
 import { IMPORT_SOURCES, type ImportSource } from "@/lib/presentation-import"
@@ -286,30 +291,48 @@ export function PresentationsList({
               </header>
             </div>
             <div className="flex items-center gap-1">
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={
-                  layout === "grid"
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={
+                        layout === "grid"
+                          ? "Switch to list layout"
+                          : "Switch to grid layout"
+                      }
+                      onClick={() =>
+                        setLayout((l) => (l === "grid" ? "list" : "grid"))
+                      }
+                    >
+                      {layout === "grid" ? <ListIcon /> : <LayoutGridIcon />}
+                    </Button>
+                  }
+                />
+                <TooltipContent>
+                  {layout === "grid"
                     ? "Switch to list layout"
-                    : "Switch to grid layout"
-                }
-                onClick={() =>
-                  setLayout((l) => (l === "grid" ? "list" : "grid"))
-                }
-              >
-                {layout === "grid" ? <ListIcon /> : <LayoutGridIcon />}
-              </Button>
+                    : "Switch to grid layout"}
+                </TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <DropdownMenuTrigger
+                      className={buttonVariants({
+                        variant: "ghost",
+                        size: "icon",
+                      })}
+                      aria-label="Order presentations"
+                    >
+                      <ArrowUpDownIcon />
+                    </DropdownMenuTrigger>
+                  }
+                />
+                <TooltipContent>Order presentations</TooltipContent>
+              </Tooltip>
               <DropdownMenu>
-                <DropdownMenuTrigger
-                  className={buttonVariants({
-                    variant: "ghost",
-                    size: "icon",
-                  })}
-                  aria-label="Order presentations"
-                >
-                  <ArrowUpDownIcon />
-                </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className={"w-40"}>
                   <DropdownMenuGroup>
                     <DropdownMenuLabel>Order by</DropdownMenuLabel>
@@ -342,26 +365,40 @@ export function PresentationsList({
                   </DropdownMenuGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Sync presentations"
-                onClick={syncPresentations}
-              >
-                <RefreshCcwIcon />
-              </Button>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Sync presentations"
+                      onClick={syncPresentations}
+                    >
+                      <RefreshCcwIcon />
+                    </Button>
+                  }
+                />
+                <TooltipContent>Sync presentations</TooltipContent>
+              </Tooltip>
               <ImportMenu
                 open={importOpen}
                 onOpenChange={setImportOpen}
                 onPick={runImport}
                 trigger={
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Import presentation"
-                  >
-                    <FileUpIcon />
-                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Import presentation"
+                        >
+                          <FileUpIcon />
+                        </Button>
+                      }
+                    />
+                    <TooltipContent>Import presentation</TooltipContent>
+                  </Tooltip>
                 }
               />
               <CreatePresentationSheet
