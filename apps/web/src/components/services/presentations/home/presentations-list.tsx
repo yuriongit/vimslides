@@ -176,21 +176,7 @@ export function PresentationsList({
           title: "Failed to sync presentations",
           description: errorMessage(err),
         }),
-        success: (summary) => {
-          const notes: string[] = []
-          if (summary.skipped > 0) {
-            notes.push(`${summary.skipped} skipped (unsaved changes)`)
-          }
-          if (summary.conflicts > 0) {
-            notes.push(
-              `${summary.conflicts} conflict${summary.conflicts === 1 ? "" : "s"}`,
-            )
-          }
-          return {
-            title: "Presentations synced",
-            description: notes.length > 0 ? notes.join(" · ") : undefined,
-          }
-        },
+        success: "Presentations synced",
       },
     )
   }
