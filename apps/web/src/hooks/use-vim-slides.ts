@@ -76,6 +76,10 @@ interface UseVimSlidesOptions {
     base: CloudWriteBase,
   ) => Promise<CloudWriteResult>
   onExitToDashboard?: () => void
+  /** Open the settings page (`:settings`). */
+  onOpenSettings?: () => void
+  /** Show the write-confirmation prompt on ex-command writes (user setting). */
+  confirmCloudWrites?: boolean
 }
 const MODIFIER_KEYS = new Set([
   "Shift",
@@ -695,6 +699,8 @@ export function useVimSlides({
   cloudLastModified,
   onCloudWrite,
   onExitToDashboard,
+  onOpenSettings,
+  confirmCloudWrites = true,
 }: UseVimSlidesOptions) {
   // Cloud `last_modified` at the moment local last synced (loaded/saved) with
   // cloud. Cloud is authoritative: writes that base on anything else are stale
@@ -1537,7 +1543,7 @@ export function useVimSlides({
               showStatus("E37: No changes to save", true)
               break
             }
-            const outcome = await writeToCloud(force, true)
+            const outcome = await writeToCloud(force, confirmCloudWrites)
             if (outcome === "saved") {
               showStatus(
                 `"${initialTitle}" ${slidesRef.current.length} slides written to cloud`,
@@ -1559,7 +1565,7 @@ export function useVimSlides({
               showStatus("E37: No changes to save", true)
               break
             }
-            const outcome = await writeToCloud(force, true)
+            const outcome = await writeToCloud(force, confirmCloudWrites)
             if (outcome === "saved") {
               showStatus("Written. Leaving presentation...")
               onExitToDashboard?.()
@@ -1574,7 +1580,7 @@ export function useVimSlides({
           case "exit": {
             if (
               !hasUnsavedChanges
-              || (await writeToCloud(false, true)) !== "cancelled"
+              || (await writeToCloud(false, confirmCloudWrites)) !== "cancelled"
             ) {
               onExitToDashboard?.()
             }
@@ -1594,6 +1600,11 @@ export function useVimSlides({
           case "q!": {
             discardLocalChanges()
             onExitToDashboard?.()
+            break
+          }
+          case "settings": {
+            // Route navigation is gated by the canvas leave-blocker when dirty.
+            onOpenSettings?.()
             break
           }
           case "present": {
@@ -1861,6 +1872,7 @@ export function useVimSlides({
       changeBoxStackOrder,
       commitSlides,
       cloudKey,
+      confirmCloudWrites,
       deleteSlide,
       discardLocalChanges,
       duplicateSlide,
@@ -1870,6 +1882,7 @@ export function useVimSlides({
       isPresenting,
       moveSlideTo,
       onExitToDashboard,
+      onOpenSettings,
       redo,
       reorderSlide,
       runSearch,

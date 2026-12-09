@@ -19,6 +19,7 @@ import {
   clearPresentationDirty,
 } from "@/hooks/use-dirty-presentations"
 import { usePresentationsOrder } from "@/hooks/use-presentations-order"
+import { useUserSettings } from "@/hooks/use-user-settings"
 import { getAuthHeaders } from "@/lib/auth/get-auth-headers"
 import { api } from "@/lib/clients/api/api.client"
 import type { ImportedPresentationData } from "@/lib/presentation-import"
@@ -31,8 +32,20 @@ function Presentations() {
   const navigate = useNavigate()
   // Access the client
   const queryClient = useQueryClient()
-  // Selected order persisted in localStorage; defaults to last modified, desc
-  const { order: orderBy, setOrder: setOrderBy } = usePresentationsOrder()
+  // Saved settings seed the dashboard defaults; an explicit local choice
+  // (localStorage) always wins inside the hooks.
+  const settingsQuery = useUserSettings(user.user.id)
+  const settings = settingsQuery.data
+  // Selected order persisted in localStorage; defaults to the saved settings
+  // row's default, falling back to last modified, desc.
+  const { order: orderBy, setOrder: setOrderBy } = usePresentationsOrder(
+    settings
+      ? {
+          key: settings.default_order_key,
+          direction: settings.default_order_direction,
+        }
+      : undefined,
+  )
   // Query keys are user-scoped: cached rows must never outlive the account.
   const presentationsKey = ["presentations", user.user.id] as const
   // Queries
@@ -140,7 +153,7 @@ function Presentations() {
 
   return (
     <div className="flex flex-col items-center justify-center">
-      {presentationsQuery.isLoading ? (
+      {presentationsQuery.isLoading || settingsQuery.isLoading ? (
         <Loading />
       ) : presentationsQuery.isError ? (
         <p>{`Error: ${presentationsQuery.error.message}`}</p>
@@ -152,6 +165,7 @@ function Presentations() {
             presentations={presentationsQuery.data ?? []}
             orderBy={orderBy}
             onOrderChange={setOrderBy}
+            defaultLayout={settings?.default_view}
             importFn={presentationImportMutation.mutateAsync}
             syncFn={async () => {
               const { data } = await presentationsQuery.refetch({

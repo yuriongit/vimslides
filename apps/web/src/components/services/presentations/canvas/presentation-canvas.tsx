@@ -70,6 +70,12 @@ interface PresentationCanvasProps {
     base: CloudWriteBase,
   ) => Promise<CloudWriteResult>
   onExitToDashboard?: () => void
+  /** Open the settings page (`:settings`). */
+  onOpenSettings?: () => void
+  /** Show the write-confirmation prompt on ex-command writes (user setting). */
+  confirmCloudWrites?: boolean
+  /** Show the which-key hint bar (user setting). */
+  showKeyHints?: boolean
 }
 const PRESET_COLORS = [
   {
@@ -227,6 +233,9 @@ export function PresentationCanvas({
   cloudLastModified,
   onCloudWrite,
   onExitToDashboard,
+  onOpenSettings,
+  confirmCloudWrites = true,
+  showKeyHints = true,
 }: PresentationCanvasProps) {
   const {
     slides,
@@ -273,6 +282,8 @@ export function PresentationCanvas({
     cloudLastModified,
     onCloudWrite,
     onExitToDashboard: () => requestExitRef.current(),
+    onOpenSettings,
+    confirmCloudWrites,
   })
   // Unsaved-changes gate: intercepts any exit that would discard local edits
   // (route navigation via the blocker, `:q`, `:wq` after a failed write).
@@ -455,8 +466,10 @@ export function PresentationCanvas({
   const resolvedSelectedColor = selectedTextBox
     ? resolveAdaptiveColor(selectedTextBox.color)
     : undefined
+  // The user setting hides the passive which-key bar; the on-demand keymap
+  // guide (explicitly opened) is a separate feature and stays available.
   const activeWhichKey =
-    whichKey
+    (showKeyHints ? whichKey : null)
     ?? (showKeymapGuide
       ? scope === "BASE"
         ? BASE_CHEATSHEET

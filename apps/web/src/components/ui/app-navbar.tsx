@@ -16,11 +16,16 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { clearAllPresentationState } from "@/hooks/use-dirty-presentations"
 import { supabase } from "@/lib/clients/supabase/supabase.client"
+import { applyUserAccent } from "@/lib/user-accent"
 
 export function AppNavbar() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { user } = useRouteContext({ from: "/_authenticated" })
+
+  function handleOpenSettings() {
+    void navigate({ to: "/settings" })
+  }
 
   async function handleSignOut() {
     const { error } = await supabase.auth.signOut()
@@ -28,10 +33,11 @@ export function AppNavbar() {
       // console.error("sign out failed:", error.message)
       return
     }
-    // Cached rows and session sync state belong to the signed-out account:
-    // drop them so another account never sees them.
+    // Cached rows, session sync state, and the applied accent belong to the
+    // signed-out account: drop them so another account never sees them.
     queryClient.clear()
     clearAllPresentationState()
+    applyUserAccent(null)
     await navigate({ to: "/login" })
   }
 
@@ -48,7 +54,11 @@ export function AppNavbar() {
         </Link>
       </div>
 
-      <UserDropdownMenu email={user.email} onSignOut={handleSignOut} />
+      <UserDropdownMenu
+        email={user.email}
+        onSignOut={handleSignOut}
+        onOpenSettings={handleOpenSettings}
+      />
     </nav>
   )
 }
@@ -56,9 +66,14 @@ export function AppNavbar() {
 type UserDropdownMenuProps = {
   email: string | undefined
   onSignOut: () => void
+  onOpenSettings: () => void
 }
 
-function UserDropdownMenu({ email, onSignOut }: UserDropdownMenuProps) {
+function UserDropdownMenu({
+  email,
+  onSignOut,
+  onOpenSettings,
+}: UserDropdownMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="outline" size="icon-sm" />}>
@@ -80,7 +95,7 @@ function UserDropdownMenu({ email, onSignOut }: UserDropdownMenuProps) {
             <Pencil />
             Profile
           </DropdownMenuItem>
-          <DropdownMenuItem>
+          <DropdownMenuItem onClick={onOpenSettings}>
             <Cog />
             Settings
           </DropdownMenuItem>
