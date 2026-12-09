@@ -18,6 +18,18 @@ import {
   setPresentationDirty,
 } from "@/hooks/use-dirty-presentations"
 import { downloadPresentationSlides } from "@/lib/presentation-export"
+import {
+  BRACKET_OBJECTS,
+  bracketObjectBounds,
+  firstNonBlank,
+  quoteObjectBounds,
+  vimGetRegister,
+  vimYankRegister,
+  wordBackward,
+  wordEnd,
+  wordForward,
+  wordObjectBounds,
+} from "@/lib/vim-text"
 export const LOGICAL_WIDTH = 960
 export const LOGICAL_HEIGHT = 540
 const SMALL_STEP = 8
@@ -841,6 +853,21 @@ export function useVimSlides({
     count: number
   } | null>(null)
   const [commandBuffer, setCommandBuffer] = useState("")
+  // Mini-vim for the ex-command line: caret position inside the buffer and
+  // the insert/normal split (typing works immediately; Esc arms motions).
+  const [commandCursor, setCommandCursor] = useState(0)
+  const [commandVimMode, setCommandVimMode] = useState<"insert" | "normal">(
+    "insert",
+  )
+  const [cmdPending, setCmdPending] = useState<
+    | { op: "d" | "c" | "y"; stage: "motion" }
+    | { op: "d" | "c" | "y"; stage: "object"; around: boolean }
+    | null
+  >(null)
+  const [commandVisual, setCommandVisual] = useState<{
+    anchor: number
+    linewise: boolean
+  } | null>(null)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [isErrorStatus, setIsErrorStatus] = useState(false)
   const [searchQuery, setSearchQuery] = useState<string | null>(null)
@@ -1936,6 +1963,32 @@ export function useVimSlides({
       }
       if (e.key === "Escape" || (e.ctrlKey && e.key === "[")) {
         e.preventDefault()
+        if (isPresenting) {
+          setIsPresenting(false)
+          return
+        }
+        if (mode === "COMMAND") {
+          // Mini-vim split: Esc arms command-line motions, cancels a pending
+          // operator or leaves VISUAL, and only a bare Esc leaves the line.
+          if (commandVimMode === "insert") {
+            setCommandVimMode("normal")
+            return
+          }
+          if (cmdPending) {
+            setCmdPending(null)
+            return
+          }
+          if (commandVisual) {
+            setCommandVisual(null)
+            return
+          }
+          setCommandBuffer("")
+          setCommandCursor(0)
+          setCommandVimMode("insert")
+          cmdHistoryIdxRef.current = -1
+          setMode("NORMAL")
+          return
+        }
         const hadPending =
           countBuffer !== ""
           || pendingKey !== null
@@ -1946,14 +1999,6 @@ export function useVimSlides({
         resetAllPending()
         setCommandBuffer("")
         cmdHistoryIdxRef.current = -1
-        if (isPresenting) {
-          setIsPresenting(false)
-          return
-        }
-        if (mode === "COMMAND") {
-          setMode("NORMAL")
-          return
-        }
         if (mode === "INSERT") {
           if (document.activeElement instanceof HTMLElement) {
             document.activeElement.blur()
@@ -2085,12 +2130,39 @@ export function useVimSlides({
         const isPaste = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v"
         if (!isPaste) e.preventDefault()
         const hist = cmdHistoryRef.current
+        const buf = commandBuffer
+        // The stored cursor may trail buffer edits; clamp once here.
+        const cursor = Math.min(commandCursor, buf.length)
+        // Pure modifiers never act on the command line.
+        if (MODIFIER_KEYS.has(e.key)) return
+        // Shared editing helpers. Typing is always insert-at-caret; motions
+        // and deletions are armed by Esc (commandVimMode "normal").
+        const setBuffer = (next: string, nextCursor: number) => {
+          setCommandBuffer(next)
+          setCommandCursor(Math.max(0, Math.min(nextCursor, next.length)))
+        }
+        const deleteBack = () => {
+          if (cursor === 0) return
+          setBuffer(buf.slice(0, cursor - 1) + buf.slice(cursor), cursor - 1)
+        }
+        const deleteForward = () => {
+          if (cursor >= buf.length) return
+          setBuffer(buf.slice(0, cursor) + buf.slice(cursor + 1), cursor)
+        }
         if (e.key === "Enter") {
           void executeExCommand(commandBuffer)
         } else if (e.key === "Backspace") {
-          if (commandBuffer.length === 0) setMode("NORMAL")
-          else setCommandBuffer((c) => c.slice(0, -1))
-        } else if (e.key === "ArrowUp") {
+          if (commandVisual && commandVimMode === "normal") {
+            // VISUAL Backspace extends the selection backwards.
+            setCommandCursor(Math.max(0, cursor - 1))
+          } else if (commandVimMode === "normal") {
+            deleteBack()
+          } else if (buf.length === 0) {
+            setMode("NORMAL")
+          } else {
+            deleteBack()
+          }
+        } else if (!commandVisual && e.key === "ArrowUp") {
           if (hist.length > 0) {
             const idx =
               cmdHistoryIdxRef.current < 0
@@ -2098,31 +2170,321 @@ export function useVimSlides({
                 : Math.max(0, cmdHistoryIdxRef.current - 1)
             cmdHistoryIdxRef.current = idx
             const cmd = hist[idx]
-            if (cmd !== undefined) setCommandBuffer(cmd)
+            if (cmd !== undefined) {
+              setCommandBuffer(cmd)
+              setCommandCursor(cmd.length)
+            }
           }
-        } else if (e.key === "ArrowDown") {
+        } else if (!commandVisual && e.key === "ArrowDown") {
           if (cmdHistoryIdxRef.current >= 0) {
             const idx = cmdHistoryIdxRef.current + 1
             if (idx >= hist.length) {
               cmdHistoryIdxRef.current = -1
               setCommandBuffer("")
+              setCommandCursor(0)
             } else {
               const cmd = hist[idx]
               cmdHistoryIdxRef.current = idx
-              if (cmd !== undefined) setCommandBuffer(cmd)
+              if (cmd !== undefined) {
+                setCommandBuffer(cmd)
+                setCommandCursor(cmd.length)
+              }
             }
           }
-        } else if (e.ctrlKey && e.key === "u") {
+        } else if (!commandVisual && e.ctrlKey && e.key === "u") {
           setCommandBuffer("")
-        } else if (e.ctrlKey && e.key === "w") {
-          setCommandBuffer((c) => c.replace(/\s*\S+\s*$/, ""))
+          setCommandCursor(0)
+        } else if (!commandVisual && e.ctrlKey && e.key === "w") {
+          // Delete the word before the caret (readline/vim Ctrl+W).
+          const wb = wordBackward(buf, cursor)
+          setBuffer(buf.slice(0, wb) + buf.slice(cursor), wb)
         } else if (isCopy) {
           writeSystemClipboard(commandBuffer)
           showStatus("Command copied")
         } else if (isPaste) {
           // Paste event inserts the clipboard text into the command buffer.
+        } else if (commandVisual && commandVimMode === "normal") {
+          // VISUAL on the command line: motions extend the (virtual)
+          // selection; d/x/y/c act on it; o swaps the ends.
+          const anchor = commandVisual.anchor
+          const from = Math.min(anchor, cursor)
+          const to = Math.max(anchor, cursor)
+          const applyCmdVisualRange = (op: "d" | "c" | "y"): void => {
+            // Charwise includes the active character; linewise spans the
+            // whole single-line buffer.
+            const start = commandVisual.linewise ? 0 : from
+            const end = commandVisual.linewise
+              ? buf.length
+              : Math.min(to + 1, buf.length)
+            setCmdPending(null)
+            if (op === "y") {
+              vimYankRegister(buf.slice(start, end), true)
+              setCommandCursor(start)
+            } else {
+              setBuffer(buf.slice(0, start) + buf.slice(end), start)
+              if (op === "c") setCommandVimMode("insert")
+            }
+            setCommandVisual(null)
+          }
+          switch (e.key) {
+            case "h":
+            case "ArrowLeft":
+              setCommandCursor(Math.max(0, cursor - 1))
+              break
+            case "l":
+            case "ArrowRight":
+              setCommandCursor(Math.min(buf.length, cursor + 1))
+              break
+            case "0":
+            case "Home":
+            case "^":
+              setCommandCursor(0)
+              break
+            case "$":
+            case "End":
+              setCommandCursor(Math.max(0, buf.length - 1))
+              break
+            case "w":
+              setCommandCursor(wordForward(buf, cursor))
+              break
+            case "b":
+              setCommandCursor(wordBackward(buf, cursor))
+              break
+            case "e":
+              setCommandCursor(wordEnd(buf, cursor))
+              break
+            case "o":
+              setCommandVisual({
+                anchor: cursor,
+                linewise: commandVisual.linewise,
+              })
+              setCommandCursor(anchor)
+              break
+            case "v":
+              setCommandVisual({ ...commandVisual, linewise: false })
+              break
+            case "V":
+              setCommandVisual({ anchor: 0, linewise: true })
+              break
+            case "d":
+            case "x":
+              applyCmdVisualRange("d")
+              break
+            case "y":
+              applyCmdVisualRange("y")
+              break
+            case "c":
+            case "s":
+              applyCmdVisualRange("c")
+              break
+            default:
+              // Unknown printable keys do nothing in command-line visual.
+              break
+          }
+        } else if (commandVimMode === "normal") {
+          // Mini-vim on the command line: same operators and text objects as
+          // the input fields. d/c/y take motions, doubles (dd/cc/yy = whole
+          // line), and i/a text objects; the shared yank register carries
+          // yanks between surfaces.
+          const applyCmdRange = (
+            op: "d" | "c" | "y",
+            from: number,
+            to: number,
+          ): void => {
+            if (to <= from) return
+            if (op === "y") {
+              vimYankRegister(buf.slice(from, to), false)
+              setCommandCursor(from)
+              return
+            }
+            setBuffer(buf.slice(0, from) + buf.slice(to), from)
+            if (op === "c") setCommandVimMode("insert")
+          }
+          const applyCmdObject = (
+            op: "d" | "c" | "y",
+            key: string,
+            around: boolean,
+          ): void => {
+            let bounds: { start: number; end: number } | null = null
+            if (key === "w") {
+              bounds = wordObjectBounds(buf, cursor, around)
+            } else if (key === '"' || key === "'" || key === "`") {
+              bounds = quoteObjectBounds(buf, cursor, key, around)
+            } else {
+              const pair = BRACKET_OBJECTS[key]
+              if (pair) {
+                bounds = bracketObjectBounds(
+                  buf,
+                  cursor,
+                  pair[0],
+                  pair[1],
+                  around,
+                )
+              }
+            }
+            // No enclosing object: no-op (vim would beep).
+            if (!bounds) return
+            applyCmdRange(op, bounds.start, bounds.end)
+          }
+          const pending = cmdPending
+          if (pending) {
+            if (pending.stage === "motion") {
+              setCmdPending(null)
+              const { op } = cmdPending
+              if (e.key === "i" || e.key === "a") {
+                setCmdPending({ op, stage: "object", around: e.key === "a" })
+              } else if (e.key === op) {
+                // dd / cc / yy: the whole command line is the line.
+                applyCmdRange(op, 0, buf.length)
+              } else if (e.key === "w") {
+                // `cw` stops at the word's end (vim's cw behaves like ce).
+                applyCmdRange(
+                  op,
+                  cursor,
+                  op === "c"
+                    ? Math.min(wordEnd(buf, cursor) + 1, buf.length)
+                    : wordForward(buf, cursor),
+                )
+              } else if (e.key === "e") {
+                applyCmdRange(
+                  op,
+                  cursor,
+                  Math.min(wordEnd(buf, cursor) + 1, buf.length),
+                )
+              } else if (e.key === "b") {
+                applyCmdRange(op, wordBackward(buf, cursor), cursor)
+              } else if (e.key === "0") {
+                applyCmdRange(op, 0, cursor)
+              } else if (e.key === "^") {
+                applyCmdRange(op, firstNonBlank(buf, 0), cursor)
+              } else if (e.key === "$") {
+                applyCmdRange(op, cursor, buf.length)
+              }
+              // Anything else: pending already cancelled (vim would beep).
+            } else {
+              setCmdPending(null)
+              applyCmdObject(pending.op, e.key, pending.around)
+            }
+          } else {
+            switch (e.key) {
+              case "h":
+              case "ArrowLeft":
+                setCommandCursor(Math.max(0, cursor - 1))
+                break
+              case "l":
+              case "ArrowRight":
+                setCommandCursor(Math.min(buf.length, cursor + 1))
+                break
+              case "0":
+              case "Home":
+                setCommandCursor(0)
+                break
+              case "^":
+                setCommandCursor(firstNonBlank(buf, 0))
+                break
+              case "$":
+              case "End":
+                // Block cursor sits ON the last character (vim `$`).
+                setCommandCursor(Math.max(0, buf.length - 1))
+                break
+              case "w":
+                setCommandCursor(wordForward(buf, cursor))
+                break
+              case "b":
+                setCommandCursor(wordBackward(buf, cursor))
+                break
+              case "e":
+                setCommandCursor(wordEnd(buf, cursor))
+                break
+              case "x":
+                deleteForward()
+                break
+              case "X":
+                deleteBack()
+                break
+              case "D":
+                setBuffer(buf.slice(0, cursor), cursor)
+                break
+              case "C":
+                setBuffer(buf.slice(0, cursor), cursor)
+                setCommandVimMode("insert")
+                break
+              case "d":
+              case "c":
+              case "y":
+                setCmdPending({ op: e.key, stage: "motion" })
+                break
+              case "S":
+                // Change whole line.
+                setBuffer("", 0)
+                setCommandVimMode("insert")
+                break
+              case "v":
+                setCommandVisual({ anchor: cursor, linewise: false })
+                break
+              case "V":
+                setCommandVisual({ anchor: 0, linewise: true })
+                break
+              case "Y":
+                vimYankRegister(buf, false)
+                break
+              case "p":
+              case "P": {
+                const reg = vimGetRegister()
+                if (reg?.text) {
+                  // Charwise `p` pastes after the block-cursor character.
+                  const start =
+                    e.key === "P" ? cursor : Math.min(cursor + 1, buf.length)
+                  setBuffer(
+                    buf.slice(0, start) + reg.text + buf.slice(start),
+                    e.key === "P" ? start : start + reg.text.length,
+                  )
+                }
+                break
+              }
+              case "o":
+              case "O":
+                setCommandCursor(e.key === "o" ? buf.length : 0)
+                setCommandVimMode("insert")
+                break
+              case "i":
+              case "I":
+              case "a":
+              case "A":
+                setCommandVimMode("insert")
+                setCommandCursor(
+                  e.key === "I"
+                    ? 0
+                    : e.key === "A"
+                      ? buf.length
+                      : e.key === "a"
+                        ? Math.min(buf.length, cursor + 1)
+                        : cursor,
+                )
+                break
+              default:
+                // Unknown printable keys do nothing in cmdline normal mode.
+                break
+            }
+          }
+        } else if (
+          e.key === "ArrowLeft"
+          || e.key === "ArrowRight"
+          || e.key === "Home"
+          || e.key === "End"
+        ) {
+          // Native caret keys work in both command-line modes.
+          if (e.key === "ArrowLeft") setCommandCursor(Math.max(0, cursor - 1))
+          else if (e.key === "ArrowRight") {
+            setCommandCursor(Math.min(buf.length, cursor + 1))
+          } else if (e.key === "Home") setCommandCursor(0)
+          else setCommandCursor(buf.length)
         } else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) {
-          setCommandBuffer((c) => c + e.key)
+          // Insert mode: type at the caret.
+          setBuffer(
+            buf.slice(0, cursor) + e.key + buf.slice(cursor),
+            cursor + 1,
+          )
         }
         return
       }
@@ -2505,6 +2867,10 @@ export function useVimSlides({
         e.preventDefault()
         setMode("COMMAND")
         setCommandBuffer("")
+        setCommandCursor(0)
+        setCommandVimMode("insert")
+        setCmdPending(null)
+        setCommandVisual(null)
         cmdHistoryIdxRef.current = -1
         resetAllPending()
         return
@@ -2513,6 +2879,10 @@ export function useVimSlides({
         e.preventDefault()
         setMode("COMMAND")
         setCommandBuffer(e.key)
+        setCommandCursor(1)
+        setCommandVimMode("insert")
+        setCmdPending(null)
+        setCommandVisual(null)
         cmdHistoryIdxRef.current = -1
         resetAllPending()
         return
@@ -3291,7 +3661,14 @@ export function useVimSlides({
       const pasted = e.clipboardData?.getData("text/plain")?.trim()
       if (!pasted) return
       e.preventDefault()
-      setCommandBuffer((c) => c + pasted.replace(/\s+/g, " "))
+      // Insert at the command-line caret, not just at the end.
+      const cursor = Math.min(commandCursor, commandBuffer.length)
+      const next =
+        commandBuffer.slice(0, cursor)
+        + pasted.replace(/\s+/g, " ")
+        + commandBuffer.slice(cursor)
+      setCommandBuffer(next)
+      setCommandCursor(cursor + pasted.replace(/\s+/g, " ").length)
     }
     window.addEventListener("keydown", handleKeyDown)
     window.addEventListener("paste", handlePaste)
@@ -3536,6 +3913,9 @@ export function useVimSlides({
     pendingOperator,
     whichKey,
     commandBuffer,
+    commandCursor: Math.min(commandCursor, commandBuffer.length),
+    commandVimMode,
+    commandVisual,
     searchQuery,
     statusMessage,
     isErrorStatus,

@@ -257,6 +257,9 @@ export function PresentationCanvas({
     pendingOperator,
     whichKey,
     commandBuffer,
+    commandCursor,
+    commandVimMode,
+    commandVisual,
     statusMessage,
     isErrorStatus,
     hasUnsavedChanges,
@@ -355,6 +358,32 @@ export function PresentationCanvas({
   const [filmstripInitial, setFilmstripInitial] = useState(false)
   const [filmstripAnimating, setFilmstripAnimating] = useState(false)
   const filmstripPanelRef = useRef<PanelImperativeHandle | null>(null)
+  // Ex-command-line caret: measured against the mono font so the cursor can
+  // glide between characters as an absolutely-positioned overlay.
+  const cmdLineRef = useRef<HTMLSpanElement>(null)
+  const [cmdCaretBox, setCmdCaretBox] = useState<{
+    x: number
+    w: number
+    h: number
+  } | null>(null)
+  useLayoutEffect(() => {
+    if (mode !== "COMMAND") return
+    const el = cmdLineRef.current
+    if (!el) return
+    const cs = window.getComputedStyle(el)
+    const ctx = document.createElement("canvas").getContext("2d")
+    if (!ctx) return
+    ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+    const cur = Math.min(commandCursor, commandBuffer.length)
+    const colonWidth = ctx.measureText(":").width
+    const x = colonWidth + ctx.measureText(commandBuffer.slice(0, cur)).width
+    const isInsert = commandVimMode === "insert" && !commandVisual
+    const ch = commandBuffer.charAt(cur) || " "
+    const w = isInsert ? 2 : Math.max(ctx.measureText(ch).width, 4)
+    const h =
+      Number.parseFloat(cs.lineHeight) || Number.parseFloat(cs.fontSize) * 1.15
+    setCmdCaretBox({ x, w, h })
+  }, [mode, commandCursor, commandBuffer, commandVimMode, commandVisual])
   const filmstripSize = useRef(20)
   const filmstripAnimation = useRef<{ stop: () => void } | null>(null)
   const dragState = useRef<{
@@ -994,8 +1023,49 @@ export function PresentationCanvas({
                     </Tooltip>
                   )}
                   {mode === "COMMAND" ? (
-                    <span className="text-foreground font-mono font-semibold">
-                      :{commandBuffer}█
+                    <span
+                      ref={cmdLineRef}
+                      className="relative text-foreground font-mono font-semibold"
+                    >
+                      {(() => {
+                        const len = commandBuffer.length
+                        const vis = commandVisual
+                        const hlFrom = vis
+                          ? vis.linewise
+                            ? 0
+                            : Math.min(vis.anchor, commandCursor)
+                          : 0
+                        const hlTo = vis
+                          ? vis.linewise
+                            ? len
+                            : Math.max(vis.anchor, commandCursor) + 1
+                          : 0
+                        return (
+                          <>
+                            :{hlFrom > 0 && commandBuffer.slice(0, hlFrom)}
+                            {hlFrom < hlTo && (
+                              <span className="rounded-xs bg-primary/25">
+                                {commandBuffer.slice(hlFrom, hlTo)}
+                              </span>
+                            )}
+                            {commandBuffer.slice(hlTo)}
+                          </>
+                        )
+                      })()}
+                      {cmdCaretBox && (
+                        <span
+                          className={
+                            commandVimMode === "insert" && !commandVisual
+                              ? "minivim-cmd-caret minivim-cmd-caret--bar"
+                              : "minivim-cmd-caret"
+                          }
+                          style={{
+                            left: cmdCaretBox.x,
+                            width: cmdCaretBox.w,
+                            height: cmdCaretBox.h,
+                          }}
+                        />
+                      )}
                     </span>
                   ) : (
                     <>
@@ -1479,6 +1549,9 @@ function FreeFormTextBox({
               ref={textareaRef}
               rows={1}
               value={box.text}
+              // The editor's vim engine drives this overlay; mini-vim must
+              // never double-handle its keys.
+              data-no-minivim=""
               onChange={(e) => {
                 onChangeText(e.target.value)
                 onCursorSync(e.target.selectionStart ?? e.target.value.length)

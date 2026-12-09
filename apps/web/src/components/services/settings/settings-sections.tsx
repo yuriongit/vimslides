@@ -323,8 +323,7 @@ export function SettingsSections({ draft, onPatch }: SettingsSectionsProps) {
       </section>
 
       <div className="flex w-full justify-start">
-        <Separator className={"max-w-[50%]"}/>
-        
+        <Separator className={"max-w-[50%]"} />
       </div>
 
       <section
@@ -361,11 +360,21 @@ export function SettingsSections({ draft, onPatch }: SettingsSectionsProps) {
             onCheckedChange={(checked) => onPatch({ show_key_hints: checked })}
           />
         </SettingRow>
+        <SettingRow
+          label="Use Mini-Vim in all input-areas"
+          description="A basic set of Vim functionality in all input-areas: textareas, input fields, cmd bars. Note that textareas have further functionality to properly support it."
+          htmlFor="settings-use-mini-vim"
+        >
+          <Switch
+            id="settings-use-mini-vim"
+            checked={draft.use_mini_vim}
+            onCheckedChange={(checked) => onPatch({ use_mini_vim: checked })}
+          />
+        </SettingRow>
       </section>
 
       <div className="flex w-full justify-start">
-        <Separator className={"max-w-[50%]"}/>
-        
+        <Separator className={"max-w-[50%]"} />
       </div>
 
       <section

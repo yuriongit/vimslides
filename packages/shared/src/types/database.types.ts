@@ -88,6 +88,7 @@ export type Database = {
           show_key_hints: boolean
           theme: string
           updated_at: string
+          use_mini_vim: boolean
           user_id: string
         }
         ComputedFields: never
@@ -101,6 +102,7 @@ export type Database = {
           show_key_hints?: boolean
           theme?: string
           updated_at?: string
+          use_mini_vim?: boolean
           user_id: string
         }
         Update: {
@@ -113,6 +115,7 @@ export type Database = {
           show_key_hints?: boolean
           theme?: string
           updated_at?: string
+          use_mini_vim?: boolean
           user_id?: string
         }
         Relationships: []

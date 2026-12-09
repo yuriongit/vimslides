@@ -30,6 +30,7 @@ export const settingsRoutes = new Elysia()
             accent_color: body.accent_color,
             confirm_cloud_writes: body.confirm_cloud_writes,
             show_key_hints: body.show_key_hints,
+            use_mini_vim: body.use_mini_vim,
             default_order_key: body.default_order_key,
             default_order_direction: body.default_order_direction,
             default_view: body.default_view,
