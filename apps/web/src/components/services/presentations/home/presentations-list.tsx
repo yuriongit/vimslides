@@ -316,23 +316,23 @@ export function PresentationsList({
                     : "Switch to grid layout"}
                 </TooltipContent>
               </Tooltip>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <DropdownMenuTrigger
-                      className={buttonVariants({
-                        variant: "ghost",
-                        size: "icon",
-                      })}
-                      aria-label="Order presentations"
-                    >
-                      <ArrowUpDownIcon />
-                    </DropdownMenuTrigger>
-                  }
-                />
-                <TooltipContent>Order presentations</TooltipContent>
-              </Tooltip>
               <DropdownMenu>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <DropdownMenuTrigger
+                        className={buttonVariants({
+                          variant: "ghost",
+                          size: "icon",
+                        })}
+                        aria-label="Order presentations"
+                      >
+                        <ArrowUpDownIcon />
+                      </DropdownMenuTrigger>
+                    }
+                  />
+                  <TooltipContent>Order presentations</TooltipContent>
+                </Tooltip>
                 <DropdownMenuContent align="end" className={"w-40"}>
                   <DropdownMenuGroup>
                     <DropdownMenuLabel>Order by</DropdownMenuLabel>
