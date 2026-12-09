@@ -66,6 +66,11 @@ import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { toast } from "@/components/ui/toast"
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import {
   usePresentationConflict,
   usePresentationDirty,
 } from "@/hooks/use-dirty-presentations"
@@ -115,29 +120,36 @@ function ImportMenu({
 
 /**
  * Per-item sync status: "conflict" when a dirty local copy's cloud copy also
- * changed since its last sync, "dirty" for plain unsaved local edits.
+ * changed since its last sync, "dirty" for plain unwritten changes.
  */
 function PresentationStatusBadge({ id }: { id: string }) {
   const conflict = usePresentationConflict(id)
   const dirty = usePresentationDirty(id)
   if (conflict) {
     return (
-      <Badge
-        variant="outline"
-        className="border-destructive/30 bg-destructive/10 text-destructive"
-      >
-        conflict
-      </Badge>
+      <Tooltip>
+        <TooltipTrigger
+          render={<Badge variant="destructive">Conflict</Badge>}
+        />
+        <TooltipContent>
+          Both your local copy and the cloud record changed since the last sync.
+          Writing either way loses work — open it and :w to resolve.
+        </TooltipContent>
+      </Tooltip>
     )
   }
   if (!dirty) return null
   return (
-    <Badge
-      variant="outline"
-      className="border-chart-2/30 bg-chart-2/15 text-chart-2"
-    >
-      dirty
-    </Badge>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Badge variant="secondary" className="bg-chart-2/15 text-chart-2">
+            Dirty
+          </Badge>
+        }
+      />
+      <TooltipContent>Unwritten changes (:w writes to cloud)</TooltipContent>
+    </Tooltip>
   )
 }
 export function PresentationsList({

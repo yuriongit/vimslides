@@ -4,7 +4,10 @@ import { useState } from "react"
 import { z } from "zod"
 import { CloudConflictDialog } from "@/components/services/presentations/canvas/cloud-conflict-dialog"
 import { PresentationCanvas } from "@/components/services/presentations/canvas/presentation-canvas"
-import type { Slide } from "@/components/services/presentations/canvas/vim-slides.types"
+import {
+  normalizeSlides,
+  type Slide,
+} from "@/components/services/presentations/canvas/vim-slides.types"
 import { Loading } from "@/components/ui/loading"
 import type { CloudWriteBase, CloudWriteResult } from "@/hooks/use-vim-slides"
 import { getAuthHeaders } from "@/lib/auth/get-auth-headers"
@@ -83,8 +86,17 @@ function PresentationEditor() {
     base: CloudWriteBase,
   ): Promise<CloudWriteResult> {
     const fresh = await fetchPresentation(presentation.public_id)
+    const freshSlides = Array.isArray(fresh.slides)
+      ? (fresh.slides as unknown as Slide[])
+      : []
+    // A `last_modified` bump without a slides change (metadata edits,
+    // redundant writes) is not a conflict — only diverging content is.
+    const contentMatches =
+      base.slidesKey === JSON.stringify(normalizeSlides(freshSlides))
     const stale =
-      base.lastModified !== null && fresh.last_modified !== base.lastModified
+      base.lastModified !== null
+      && fresh.last_modified !== base.lastModified
+      && !contentMatches
 
     if (stale && !base.force) {
       const choice = await new Promise<"overwrite" | "reload" | "cancel">(

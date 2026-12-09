@@ -55,6 +55,8 @@ export type CloudConflictChoice = "overwrite" | "reload" | "cancel"
 export interface CloudWriteBase {
   /** Cloud `last_modified` at the moment local last synced with cloud. */
   lastModified: string | null
+  /** JSON of the saved baseline slides, for content-level staleness checks. */
+  slidesKey: string
   /** Skip the stale-base conflict prompt and overwrite cloud (`:w!`). */
   force: boolean
 }
@@ -694,8 +696,16 @@ export function useVimSlides({
 }: UseVimSlidesOptions) {
   // Cloud `last_modified` at the moment local last synced (loaded/saved) with
   // cloud. Cloud is authoritative: writes that base on anything else are stale
-  // and must not silently overwrite cloud.
-  const syncedLastModifiedRef = useRef<string | null>(cloudLastModified ?? null)
+  // and must not silently overwrite cloud. State drives the conflict
+  // indicator; the ref mirror serves synchronous checks.
+  const [syncedLastModified, setSyncedLastModifiedState] = useState<
+    string | null
+  >(cloudLastModified ?? null)
+  const syncedLastModifiedRef = useRef(syncedLastModified)
+  const setSyncedLastModified = useCallback((value: string | null) => {
+    syncedLastModifiedRef.current = value
+    setSyncedLastModifiedState(value)
+  }, [])
   const [slides, setSlidesState] = useState<Slide[]>(() =>
     normalizeSlides(
       cloudSlides && cloudSlides.length > 0
@@ -730,6 +740,12 @@ export function useVimSlides({
       normalizedCloudSlides ? JSON.stringify(normalizedCloudSlides) : null,
     [normalizedCloudSlides],
   )
+  // The fetched cloud row moved past the saved state's sync point: the next
+  // plain `:w` will hit the stale-base conflict dialog.
+  const cloudConflict =
+    cloudLastModified != null
+    && syncedLastModified != null
+    && cloudLastModified !== syncedLastModified
   useEffect(() => {
     if (
       cloudKey === null
@@ -747,7 +763,7 @@ export function useVimSlides({
       return
     }
     if (cloudKey === lastSavedSnapshot) {
-      if (cloudLastModified) syncedLastModifiedRef.current = cloudLastModified
+      if (cloudLastModified) setSyncedLastModified(cloudLastModified)
       return
     }
     // Cloud changed since our baseline. Never overwrite dirty local edits;
@@ -758,13 +774,14 @@ export function useVimSlides({
     undoRef.current = []
     redoRef.current = []
     setLastSavedSnapshot(cloudKey)
-    if (cloudLastModified) syncedLastModifiedRef.current = cloudLastModified
+    if (cloudLastModified) setSyncedLastModified(cloudLastModified)
   }, [
     cloudKey,
     cloudLastModified,
     normalizedCloudSlides,
     lastSavedSnapshot,
     setSlides,
+    setSyncedLastModified,
   ])
   // Report per-presentation dirty state (local differs from last synced cloud
   // state) to the shared registry consumed by the presentations list.
@@ -862,10 +879,10 @@ export function useVimSlides({
         redoRef.current = []
       }
       setLastSavedSnapshot(JSON.stringify(normalized))
-      syncedLastModifiedRef.current = lastModified
+      setSyncedLastModified(lastModified)
       hasUnsavedChangesRef.current = false
     },
-    [setSlides],
+    [setSlides, setSyncedLastModified],
   )
   const writeToCloud = useCallback(
     async (force: boolean): Promise<"saved" | "reloaded" | "cancelled"> => {
@@ -877,6 +894,7 @@ export function useVimSlides({
         const snapshot = slidesRef.current
         const result = await onCloudWrite(snapshot, {
           lastModified: syncedLastModifiedRef.current,
+          slidesKey: lastSavedSnapshot,
           force,
         })
         if (result.status === "cancelled") {
@@ -890,7 +908,7 @@ export function useVimSlides({
         return "cancelled"
       }
     },
-    [applyCloudState, onCloudWrite, showStatus],
+    [applyCloudState, lastSavedSnapshot, onCloudWrite, showStatus],
   )
   const discardLocalChanges = useCallback(() => {
     // Unsaved buffer edits live only in memory; dropping the registry flags
@@ -3494,6 +3512,7 @@ export function useVimSlides({
     isErrorStatus,
     hasUnsavedChanges,
     getIsDirty,
+    cloudConflict,
     saveToCloud: writeToCloud,
     discardLocalChanges,
     zoom,
