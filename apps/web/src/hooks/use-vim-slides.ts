@@ -1864,6 +1864,14 @@ export function useVimSlides({
     }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (MODIFIER_KEYS.has(e.key)) return
+      // Modal dialogs own the keyboard (their own key commands); never feed
+      // those keys to the vim editor behind them.
+      if (
+        e.target instanceof HTMLElement
+        && e.target.closest("[role='dialog'], [role='alertdialog']")
+      ) {
+        return
+      }
       if (
         mode !== "INSERT"
         && (e.target instanceof HTMLInputElement
