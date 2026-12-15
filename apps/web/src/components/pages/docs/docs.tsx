@@ -302,7 +302,7 @@ export function DocsView({ slug }: { slug?: string }) {
   }, [checkScroll])
   return (
     <div className="mx-auto min-h-full overflow-hidden overflow-y-auto flex w-full max-w-5xl justify-center gap-10 py-8">
-      <article className="min-h-full min-w-0 max-w-6xl flex-1 space-y-8 rounded-2xl border bg-card p-8">
+      <article className="flex min-h-0 min-w-0 max-h-[min(53rem,calc(100svh-8rem))] w-full max-w-6xl flex-1 flex-col gap-8 rounded-2xl border bg-card p-8">
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -339,7 +339,7 @@ export function DocsView({ slug }: { slug?: string }) {
         <div
           ref={scrollRef}
           onScroll={checkScroll}
-          className="space-y-10 scrollbar-none overflow-hidden overflow-y-auto max-h-[58svh]"
+          className="min-h-0 flex-1 space-y-10 scrollbar-none overflow-hidden overflow-y-auto"
         >
           {page.sections.map((sec) => (
             <section
