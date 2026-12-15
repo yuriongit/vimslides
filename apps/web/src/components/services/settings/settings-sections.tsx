@@ -117,7 +117,7 @@ function SettingRow({
   children: React.ReactNode
 }) {
   return (
-    <div className="grid gap-3 px-5 py-4 md:grid-cols-[minmax(0,32%)_1fr] md:gap-6">
+    <div className="grid gap-3 px-5 py-4 md:grid-cols-[20rem_1fr] md:gap-6">
       <div className="flex flex-col gap-0.5">
         {htmlFor ? (
           <label htmlFor={htmlFor} className="text-sm font-medium">
@@ -153,7 +153,7 @@ function GroupHeader({
         )}
         <h2
           id={id}
-          className="text-xl font-bold tracking-tight text-foreground"
+          className="text-xl font-semibold tracking-tight text-foreground"
         >
           {title}
         </h2>
