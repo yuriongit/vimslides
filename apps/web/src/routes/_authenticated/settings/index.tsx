@@ -2,9 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, useRouteContext } from "@tanstack/react-router"
 import { type UserSettings, UserSettingsSchema } from "@vss/shared"
 import { SettingsPanel } from "@/components/services/settings/settings-panel"
-import { SettingsSidebar } from "@/components/services/settings/settings-sidebar"
 import { Loading } from "@/components/ui/loading"
-import { SidebarProvider } from "@/components/ui/sidebar"
 import { settingsKey, useUserSettings } from "@/hooks/use-user-settings"
 import { getAuthHeaders } from "@/lib/auth/get-auth-headers"
 import { api } from "@/lib/clients/api/api.client"
@@ -35,19 +33,16 @@ function Settings() {
   })
 
   return (
-    <div className="flex flex-col items-center justify-center">
+    <div className="flex h-full min-h-0 w-full flex-col">
       {settingsQuery.isLoading ? (
         <Loading />
       ) : settingsQuery.isError || !settingsQuery.data ? (
         <p>{`Error: ${settingsQuery.error?.message ?? "Failed to load settings"}`}</p>
       ) : (
-        <SidebarProvider>
-          <SettingsSidebar />
-          <SettingsPanel
-            saved={settingsQuery.data}
-            saveFn={saveSettingsMutation.mutateAsync}
-          />
-        </SidebarProvider>
+        <SettingsPanel
+          saved={settingsQuery.data}
+          saveFn={saveSettingsMutation.mutateAsync}
+        />
       )}
     </div>
   )

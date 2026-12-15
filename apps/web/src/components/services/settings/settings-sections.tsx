@@ -1,6 +1,12 @@
 import type { UserSettings } from "@vss/shared"
 import { cn } from "cn"
-import { Check } from "lucide-react"
+import {
+  Check,
+  LayoutGrid,
+  type LucideIcon,
+  Palette,
+  SlidersHorizontal,
+} from "lucide-react"
 import { RadioGroup, RadioGroupItem } from "@/components/ballmac/radio-group"
 import {
   Select,
@@ -11,7 +17,6 @@ import {
 } from "@/components/ballmac/select"
 import { Switch } from "@/components/ballmac/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ballmac/toggle-group"
-import { Separator } from "@/components/ui/separator"
 
 /** Section ids double as the sidebar scroll-spy anchors. */
 export const SETTINGS_SECTION_IDS = [
@@ -112,7 +117,7 @@ function SettingRow({
   children: React.ReactNode
 }) {
   return (
-    <div className="grid gap-3 md:grid-cols-[minmax(0,32%)_1fr] md:gap-6">
+    <div className="grid gap-3 px-5 py-4 md:grid-cols-[minmax(0,32%)_1fr] md:gap-6">
       <div className="flex flex-col gap-0.5">
         {htmlFor ? (
           <label htmlFor={htmlFor} className="text-sm font-medium">
@@ -133,16 +138,26 @@ function GroupHeader({
   id,
   title,
   description,
+  icon: Icon,
 }: {
   id: string
   title: string
   description: string
+  icon?: LucideIcon
 }) {
   return (
-    <header className="flex flex-col gap-1">
-      <h2 id={id} className="text-lg font-semibold">
-        {title}
-      </h2>
+    <header className="flex flex-col gap-2.5">
+      <div className="flex items-center gap-2 border-b border-border pb-2">
+        {Icon && (
+          <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
+        )}
+        <h2
+          id={id}
+          className="text-xl font-bold tracking-tight text-foreground"
+        >
+          {title}
+        </h2>
+      </div>
       <p className="text-sm text-muted-foreground">{description}</p>
     </header>
   )
@@ -297,109 +312,112 @@ function DefaultViewPicker({ draft, onPatch }: SettingsSectionsProps) {
 
 export function SettingsSections({ draft, onPatch }: SettingsSectionsProps) {
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-9">
       <section
         id={SETTINGS_SECTION_IDS[0]}
         aria-labelledby="settings-appearance-heading"
-        className="flex scroll-mt-4 flex-col gap-6"
+        className="flex scroll-mt-4 flex-col gap-4"
       >
         <GroupHeader
           id="settings-appearance-heading"
           title="Appearance"
           description="Customize how VimSlides looks on this device."
+          icon={Palette}
         />
-        <SettingRow
-          label="Theme"
-          description="Select the color scheme for the interface."
-        >
-          <ThemePicker draft={draft} onPatch={onPatch} />
-        </SettingRow>
-        <SettingRow
-          label="Accent color"
-          description="Used for primary actions, focus rings, and highlights."
-        >
-          <AccentPicker draft={draft} onPatch={onPatch} />
-        </SettingRow>
+        <div className="overflow-hidden rounded-xl border bg-card">
+          <SettingRow
+            label="Theme"
+            description="Select the color scheme for the interface."
+          >
+            <ThemePicker draft={draft} onPatch={onPatch} />
+          </SettingRow>
+          <SettingRow
+            label="Accent color"
+            description="Used for primary actions, focus rings, and highlights."
+          >
+            <AccentPicker draft={draft} onPatch={onPatch} />
+          </SettingRow>
+        </div>
       </section>
-
-      <div className="flex w-full justify-start">
-        <Separator className={"max-w-[50%]"} />
-      </div>
 
       <section
         id={SETTINGS_SECTION_IDS[1]}
         aria-labelledby="settings-editor-heading"
-        className="flex scroll-mt-4 flex-col gap-6"
+        className="flex scroll-mt-4 flex-col gap-4"
       >
         <GroupHeader
           id="settings-editor-heading"
           title="Editor"
           description="Defaults for the canvas editor and its commands."
+          icon={SlidersHorizontal}
         />
-        <SettingRow
-          label="Confirm before cloud writes"
-          description="Ask before :w, :wq, and :x save changes to the cloud."
-          htmlFor="settings-confirm-cloud-writes"
-        >
-          <Switch
-            id="settings-confirm-cloud-writes"
-            checked={draft.confirm_cloud_writes}
-            onCheckedChange={(checked) =>
-              onPatch({ confirm_cloud_writes: checked })
-            }
-          />
-        </SettingRow>
-        <SettingRow
-          label="Show key hints"
-          description="Display the which-key hint bar while composing motions and operators."
-          htmlFor="settings-show-key-hints"
-        >
-          <Switch
-            id="settings-show-key-hints"
-            checked={draft.show_key_hints}
-            onCheckedChange={(checked) => onPatch({ show_key_hints: checked })}
-          />
-        </SettingRow>
-        <SettingRow
-          label="Use Mini-Vim in all input-areas"
-          description="A basic set of Vim functionality in all input-areas: textareas, input fields, cmd bars. Note that textareas have further functionality to properly support it."
-          htmlFor="settings-use-mini-vim"
-        >
-          <Switch
-            id="settings-use-mini-vim"
-            checked={draft.use_mini_vim}
-            onCheckedChange={(checked) => onPatch({ use_mini_vim: checked })}
-          />
-        </SettingRow>
+        <div className="overflow-hidden rounded-xl border bg-card">
+          <SettingRow
+            label="Confirm before cloud writes"
+            description="Ask before :w, :wq, and :x save changes to the cloud."
+            htmlFor="settings-confirm-cloud-writes"
+          >
+            <Switch
+              id="settings-confirm-cloud-writes"
+              checked={draft.confirm_cloud_writes}
+              onCheckedChange={(checked) =>
+                onPatch({ confirm_cloud_writes: checked })
+              }
+            />
+          </SettingRow>
+          <SettingRow
+            label="Show key hints"
+            description="Display the which-key hint bar while composing motions and operators."
+            htmlFor="settings-show-key-hints"
+          >
+            <Switch
+              id="settings-show-key-hints"
+              checked={draft.show_key_hints}
+              onCheckedChange={(checked) =>
+                onPatch({ show_key_hints: checked })
+              }
+            />
+          </SettingRow>
+          <SettingRow
+            label="Use Mini-Vim in all input-areas"
+            description="A basic set of Vim functionality in all input-areas: textareas, input fields, cmd bars. Note that textareas have further functionality to properly support it."
+            htmlFor="settings-use-mini-vim"
+          >
+            <Switch
+              id="settings-use-mini-vim"
+              checked={draft.use_mini_vim}
+              onCheckedChange={(checked) => onPatch({ use_mini_vim: checked })}
+            />
+          </SettingRow>
+        </div>
       </section>
-
-      <div className="flex w-full justify-start">
-        <Separator className={"max-w-[50%]"} />
-      </div>
 
       <section
         id={SETTINGS_SECTION_IDS[2]}
         aria-labelledby="settings-presentations-heading"
-        className="flex scroll-mt-4 flex-col gap-6"
+        className="flex scroll-mt-4 flex-col gap-4"
       >
         <GroupHeader
           id="settings-presentations-heading"
           title="Presentations"
           description="Defaults for the presentations dashboard."
+          icon={LayoutGrid}
         />
-        <SettingRow
-          label="Default list order"
-          description="Sort order used when the dashboard loads."
-          htmlFor="settings-order-key"
-        >
-          <DefaultOrderPicker draft={draft} onPatch={onPatch} />
-        </SettingRow>
-        <SettingRow
-          label="Default view"
-          description="Layout used when the dashboard loads."
-        >
-          <DefaultViewPicker draft={draft} onPatch={onPatch} />
-        </SettingRow>
+        <div className="overflow-hidden rounded-xl border bg-card">
+          <SettingRow
+            label="Default list order"
+            description="Sort order used when the dashboard loads."
+            htmlFor="settings-order-key"
+          >
+            <DefaultOrderPicker draft={draft} onPatch={onPatch} />
+          </SettingRow>
+          <SettingRow
+            label="Default view"
+            description="Layout used when the dashboard loads."
+          >
+            <DefaultViewPicker draft={draft} onPatch={onPatch} />
+          </SettingRow>
+        </div>
       </section>
     </div>
   )
