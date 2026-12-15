@@ -540,7 +540,7 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               ],
               ["( / )", "Slides", "Reorder current slide up or down"],
               [
-                "dS / yS",
+                "ds / yS",
                 "Slides",
                 "Cut or yank current slide to slide register",
               ],

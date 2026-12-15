@@ -2838,7 +2838,7 @@ export function useVimSlides({
         e.preventDefault()
         if (pendingOperator === "d" && e.key === "d") {
           deleteSelectedBox()
-        } else if (pendingOperator === "d" && e.key === "S") {
+        } else if (pendingOperator === "d" && e.key === "s") {
           cutCurrentSlide()
         } else if (pendingOperator === "y" && e.key === "y" && selectedBox) {
           setBoxClipboard(selectedBox)
@@ -3736,7 +3736,7 @@ export function useVimSlides({
             title: "Delete / Cut (d)",
             bindings: [
               { key: "d", label: "Delete selected box" },
-              { key: "S", label: "Cut current slide" },
+              { key: "s", label: "Cut current slide" },
             ],
           }
         }

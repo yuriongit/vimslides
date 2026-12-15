@@ -187,7 +187,7 @@ const BASE_CHEATSHEET: WhichKeyState = {
     { key: ":size <1-500|+N|-N>", label: "Set text size / image scale" },
     { key: "dd / cc / yy / P", label: "Delete / clear / yank / paste box" },
     {
-      key: "dS / yS / ps / pS",
+      key: "ds / yS / ps / pS",
       label: "Cut / yank / paste slide after/before",
     },
     {
