@@ -126,7 +126,7 @@ function FilterableTable({
                           {cell}
                         </Badge>
                       ) : cell === "n/a" ? (
-                        <span className="font-medium text-foreground/70 dark:text-foreground/45">
+                        <span className="font-medium text-foreground dark:text-foreground/45">
                           n/a
                         </span>
                       ) : (
