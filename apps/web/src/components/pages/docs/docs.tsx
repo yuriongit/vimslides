@@ -9,6 +9,7 @@ import {
 } from "lucide-react"
 import { AnimatePresence, motion } from "motion/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { TableOfContents } from "@/components/ballmac/table-of-contents"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -389,20 +390,15 @@ export function DocsView({ slug }: { slug?: string }) {
       </article>
       <aside className="hidden w-40 shrink-0 xl:block">
         <div className="sticky top-40 flex h-full flex-col justify-between">
-          <div className="space-y-2.5">
-            <p className="text-xs font-medium text-foreground">On This Page</p>
-            <nav className="flex flex-col space-y-1.5 border-l border-border pl-3">
-              {page.sections.map((sec) => (
-                <a
-                  key={sec.id}
-                  href={`#${sec.id}`}
-                  className="text-xs text-muted-foreground transition-colors hover:text-primary"
-                >
-                  {sec.title}
-                </a>
-              ))}
-            </nav>
-          </div>
+          <TableOfContents
+            items={page.sections.map((sec) => ({
+              id: sec.id,
+              title: sec.title,
+              level: 2,
+            }))}
+            container={scrollRef}
+            offset={24}
+          />
           <footer className="flex items-center flex-col gap-1">
             {page.prev ? (
               <Link
