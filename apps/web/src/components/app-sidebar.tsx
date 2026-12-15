@@ -1,8 +1,26 @@
-import { Link, useRouterState } from "@tanstack/react-router"
+import { Door01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import {
+  Link,
+  useNavigate,
+  useRouteContext,
+  useRouterState,
+} from "@tanstack/react-router"
+import { ChevronsUpDown, Cog } from "lucide-react"
 import type { ComponentProps } from "react"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -10,6 +28,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
+import { useSignOut } from "@/hooks/use-sign-out"
 
 const data = {
   navMain: [
@@ -31,6 +50,11 @@ const data = {
 
 export function AppSidebar(props: ComponentProps<typeof Sidebar>) {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const { user } = useRouteContext({ from: "/_authenticated" })
+  const navigate = useNavigate()
+  const signOut = useSignOut()
+  const email = user.email ?? ""
+  const initial = (email.charAt(0) || "?").toUpperCase()
 
   return (
     <Sidebar {...props} className="mr-2.5">
@@ -57,6 +81,61 @@ export function AppSidebar(props: ComponentProps<typeof Sidebar>) {
           </SidebarGroup>
         ))}
       </SidebarContent>
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<SidebarMenuButton size="lg" />}>
+                <span
+                  aria-hidden="true"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground select-none"
+                >
+                  {initial}
+                </span>
+                <span className="grid min-w-0 flex-1 text-left leading-tight">
+                  <span className="truncate text-sm font-medium">
+                    My Account
+                  </span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {email}
+                  </span>
+                </span>
+                <ChevronsUpDown className="ml-auto size-4 shrink-0 text-muted-foreground" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                side="top"
+                align="start"
+                className="min-w-56"
+              >
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel className="flex flex-col items-start gap-0 font-medium">
+                    My Account
+                    {email && (
+                      <span className="w-full truncate text-xs font-normal text-muted-foreground">
+                        {email}
+                      </span>
+                    )}
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() => void navigate({ to: "/settings" })}
+                  >
+                    <Cog />
+                    Settings
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuItem onClick={() => void signOut()}>
+                    <HugeiconsIcon icon={Door01Icon} strokeWidth={2} />
+                    Log out
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
     </Sidebar>
   )
 }

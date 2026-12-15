@@ -1,6 +1,5 @@
 import { Door01Icon, Home07Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useRouteContext } from "@tanstack/react-router"
 import { Cog, Pencil, UserCircle2 } from "lucide-react"
 import { ModeToggle } from "@/components/mode-toggle"
@@ -14,31 +13,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { clearAllPresentationState } from "@/hooks/use-dirty-presentations"
-import { supabase } from "@/lib/clients/supabase/supabase.client"
-import { applyUserAccent } from "@/lib/user-accent"
+import { useSignOut } from "@/hooks/use-sign-out"
 
 export function AppNavbar() {
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
   const { user } = useRouteContext({ from: "/_authenticated" })
+  const signOut = useSignOut()
 
   function handleOpenSettings() {
     void navigate({ to: "/settings" })
-  }
-
-  async function handleSignOut() {
-    const { error } = await supabase.auth.signOut()
-    if (error) {
-      // console.error("sign out failed:", error.message)
-      return
-    }
-    // Cached rows, session sync state, and the applied accent belong to the
-    // signed-out account: drop them so another account never sees them.
-    queryClient.clear()
-    clearAllPresentationState()
-    applyUserAccent(null)
-    await navigate({ to: "/login" })
   }
 
   return (
@@ -56,7 +39,7 @@ export function AppNavbar() {
 
       <UserDropdownMenu
         email={user.email}
-        onSignOut={handleSignOut}
+        onSignOut={() => void signOut()}
         onOpenSettings={handleOpenSettings}
       />
     </nav>
