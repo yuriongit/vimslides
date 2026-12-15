@@ -15,6 +15,7 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command"
+import { RouteCommandItems } from "@/components/ui/route-command-bar"
 import { formatDate } from "@/utils/format-date"
 
 export function usePresentationsViewBar(
@@ -219,6 +220,10 @@ export function PresentationsCmdBar({
                   <CommandSeparator />
                 </>
               ) : null}
+              <CommandGroup heading="Go to">
+                <RouteCommandItems onNavigate={() => onOpenChange(false)} />
+              </CommandGroup>
+              <CommandSeparator />
               <CommandGroup heading="Presentations">
                 {commands.map((command) => (
                   <CommandItem

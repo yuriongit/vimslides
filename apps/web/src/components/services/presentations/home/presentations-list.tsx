@@ -258,7 +258,6 @@ export function PresentationsList({
       }),
     onDelete: requestDelete,
     onSync: syncPresentations,
-    onSettings: () => void navigate({ to: "/settings" }),
     onGrid: () => setLayout("grid"),
     onList: () => setLayout("list"),
     onOrder: onOrderChange,

@@ -37,7 +37,6 @@ type PresentationCommands = {
   onOpen: (presentation: Presentation) => void
   onDelete: (presentation: Presentation) => void
   onEdit: (presentation: Presentation) => void
-  onSettings: () => void
 }
 
 const ORDER_USAGE = ":order <modified/mod|created/cre> <asc|desc>"
@@ -76,7 +75,6 @@ export function definePresentationCommands({
   onOpen,
   onDelete,
   onEdit,
-  onSettings,
 }: PresentationCommands): PresentationCommand[] {
   return [
     {
@@ -117,12 +115,6 @@ export function definePresentationCommands({
       name: ":sync",
       description: "Sync / refresh presentations",
       execute: onSync,
-    },
-    {
-      kind: "action",
-      name: ":settings",
-      description: "Open the settings page",
-      execute: onSettings,
     },
     {
       kind: "action",

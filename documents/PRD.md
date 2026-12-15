@@ -146,7 +146,8 @@ The in-app `/docs` pages are the complete, authoritative reference for every key
 - **Counts and step boosts.** Most bindings take a count. The planned two-step move scheme (`j{`) was replaced by direct `h j k l` nudges with counts, and a following `f`/`g` boosts the step to 48px/128px.
 - **TEXT scope.** The full Vim engine inside a box: motions (`w b e 0 ^ $ gg G { } % f t`), operators with counts (`d c y gu gU g~`), text objects (word/WORD/paragraph, quote and bracket pairs), visual mode (`v V o`), indent and join, replace and substitute edits, and a shared 50-step undo stack.
 - **Presenting and export.** `:present` fullscreen with `j k gg G` navigation; `:export raw` downloads the deck JSON; `:export pdf` prints one slide per page.
-- **Dashboard.** `/presentations` has grid/list layouts, ordering by last-modified or created date, and a `:` command bar covering create/open/rename/delete/import/sync/order and `:settings`.
+- **Route command bar.** Every signed-in page outside the dashboard and the editor gets a small `:` bar for moving between the parts of the app: `:home` to the dashboard, `:settings`, and `:docs` (the public docs surface it only while signed in). Route commands are a special class, rendered in the accent color, and the dashboard's command bar integrates them instead of stacking a second bar.
+- **Dashboard.** `/presentations` has grid/list layouts, ordering by last-modified or created date, and a `:` command bar covering create/open/rename/delete/import/sync/order plus the route commands.
 
 ## After v1
 
