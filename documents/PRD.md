@@ -106,6 +106,29 @@ Presenting is an ex command, and PDF is the first export format.
 - **PDF export.** The first export format, added to get exporting running. It uses `:export`.
 - **Layout model.** The slide layout is meant to stay as close to Google Slides as possible: free-form boxes with a back-to-front order. That is what lets later import and export (PowerPoint and Google Slides) map onto the data model without a redesign. PowerPoint comes after Google Slides.
 
+## Settings (added Dec 2026)
+
+A settings page at `/settings`, also opened with the `:settings` ex command, holds personal preferences saved per account in Postgres. The API serves defaults until the user saves a row, so a fresh account behaves exactly like a saved one.
+
+Editing is draft-then-save: theme and accent preview live while the draft changes, but only Save writes to the cloud, Cancel discards, and leaving with unsaved changes asks first, through the same dialog the editor uses. The settings cover existing features only:
+
+- **Theme** — light, dark or system.
+- **Accent color** — six Catppuccin-paired swatches; purple is the default and changes nothing.
+- **Confirm before cloud writes** — the confirmation prompt on `:w`, `:wq` and `:x`.
+- **Show key hints** — the which-key hint bar shown while composing key sequences.
+- **Use Mini-Vim in all input-areas** — off by default; see the next section.
+- **Default list order and view** — how `/presentations` sorts and lays out on load.
+
+## Mini-Vim in input areas (added Dec 2026)
+
+Mini-Vim is an opt-in setting that puts a basic set of Vim keys into every input area: text fields, textareas and form fields across the app. The in-box text editor already runs the full engine and is not affected.
+
+Fields start in insert mode, exactly as they behave without the setting. Esc switches to normal mode with a block cursor, where unknown printable keys do nothing and `i` `a` `I` `A` return to insert. A second Esc closes the surrounding overlay, so dialogs, sheets and the command line still dismiss normally. Operators `d` `c` `y` take motions (`w b e 0 ^ $`) and text objects (`iw aw`, quote and bracket pairs), doubled keys go linewise (`dd cc yy`), and `p` `P` paste from a register shared across every surface. Edits run through the browser's own editing commands, so controlled inputs stay in sync and every edit lands on the native undo stack.
+
+Textareas get the newline commands (`j`/`k` visual-line movement, `J`, `o`/`O`, `gg`/`G`); single-line fields keep their one-line equivalents and their native Enter for submitting forms. Visual mode works with `v` and `V`, and `o` swaps the selection ends.
+
+The canvas command line supports the same normal and visual keys as part of the editor's modal model, rather than behind the toggle. This is temporary: the command line will move behind the Use Mini-Vim toggle in a later change. Remove this note once that happens.
+
 ## After v1
 
 Only one later item has a version attached: box width rules arrive in a later minor version. The rest have no order or version yet.

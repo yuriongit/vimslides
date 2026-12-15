@@ -28,8 +28,8 @@ The client is a React app around a framework-independent editor core, and nothin
 
 | Layer        | Responsibility                                                                   | Choice                                                                                                                 |
 | ------------ | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Editor core  | Document model, commands, undo stack, mode and scope state machine, key dispatch | Plain TypeScript, no React or browser APIs                                                                             |
-| Text editing | Vim motions and typing inside one box                                            | One CodeMirror 6 editor per box in text scope, with [@replit/codemirror-vim](https://github.com/replit/codemirror-vim) |
+| Editor core  | Document model, commands, undo stack, mode and scope state machine, key dispatch | Custom TypeScript engine in `use-vim-slides.ts` (a React hook, as built)                                               |
+| Text editing | Vim motions and typing inside one box                                            | The same engine: motions, operators, text objects, registers and visual modes, with shared primitives in `vim-text.ts` |
 | Rendering    | Slides on screen, in present mode and in export                                  | Absolutely positioned DOM on a fixed 1920 by 1080 canvas, scaled to fit                                                |
 | UI shell     | Routes, auth, `/presentations`, status line                                      | React, TanStack Router, shadcn, as built                                                                               |
 | Draft store  | Local working copy between saves                                                 | IndexedDB behind a `DraftStore` interface                                                                              |
@@ -37,9 +37,9 @@ The client is a React app around a framework-independent editor core, and nothin
 
 **Commands.** Every change is a command with an inverse: move box, set text, set font size, add slide. Undo and redo are a stack of commands, a draft is the serialized document, and later features such as persisted undo or collaboration build on the same commands.
 
-**Input.** One document-level key handler feeds a dispatcher that knows the current mode and scope. In the base scope it resolves sequences like `j{` and `gj` itself. In the text scope it passes keys to the focused CodeMirror editor, except the scope keys, which it keeps. Whether the scope keys override Vim's own `gg`, `G`, `gj` and `gk` inside a box is still open in the PRD, and this design assumes they do. The handler reads `event.key`, so `{` and `(` work on non-US layouts.
+**Input.** One document-level key handler in `use-vim-slides.ts` feeds a dispatcher that knows the current mode and scope, and resolves sequences like `gj` and `j{` itself. Inside a box, `gj` and `gk` keep their scope meaning while `gg` and `G` keep their Vim text meaning (top and bottom of the box), which settles the PRD's open question in practice. The handler reads `event.key`, so `{` and `(` work on non-US layouts.
 
-**Text engine.** The CodeMirror package provides normal, visual and insert modes, ex commands, registers and macros, and lets the app define its own ex commands and key maps, which covers the text scope without writing a Vim engine. It assumes styling applies to a whole box, so a box's text stays a plain string. Per-run styling would need a rich-text engine and would change this section.
+**Text engine.** As built, the text scope runs a custom Vim engine in `use-vim-slides.ts`: normal, visual and insert modes, motions, operators, text objects, registers, counts and ex commands implemented in plain TypeScript. Word motions, quote and bracket text objects and a shared yank register live in `src/lib/vim-text.ts`, which Mini-Vim reuses. The engine assumes styling applies to a whole box, so a box's text stays a plain string. Per-run styling would need a rich-text engine and would change this section.
 
 **Rendering.** Present mode and export reuse the same renderer. Boxes auto-fit their text, so fonts must be self-hosted: the export browser has to lay text out exactly as the editor does.
 
@@ -157,13 +157,20 @@ The desktop app is the same web bundle in a desktop shell, with two interfaces s
 
 Building the web version against these two interfaces now is what keeps the desktop version from being a rewrite.
 
+## Settings and Mini-Vim (Dec 2026)
+
+Two small subsystems extend the client and the API. They follow the existing patterns rather than introducing new ones.
+
+**Settings.** A `user_settings` table holds one row per user with owner-only RLS policies and an `updated_at` trigger. The Zod schema and defaults live in `@vss/shared` and mirror the table columns, so the API row, the request body and the web draft stay one shape. `GET /settings` serves the defaults when no row exists, and `PUT /settings` upserts on `user_id`. The `/settings` page edits a draft against the TanStack Query cache, saves through the mutation, and gates leaving with unsaved changes on the same dialog the editor uses. The accent color applies by overriding the `--primary`/`--ring` CSS variables through a scoped style tag, both at boot and while previewing; purple is the default and applies nothing.
+
+**Mini-Vim.** One capture-phase document key handler (`useMiniVimInputs`) is mounted when the `use_mini_vim` setting is on. It keeps per-field mode state in a WeakMap, draws the NORMAL block cursor as a fixed-position overlay measured with a hidden mirror of the field's styles, and applies every edit through `document.execCommand`, so controlled React fields stay in sync and edits join the browser's native undo stack (a value-setter fallback covers engines without execCommand support). Word motions, text objects and a shared yank register live in `src/lib/vim-text.ts`, and the canvas command line dispatches the same primitives inside `use-vim-slides.ts`. The canvas box-editing textarea is excluded with `[data-no-minivim]` because it already runs the full engine. The command line is not currently gated by the setting; it will move behind `use_mini_vim` in a later change — remove this note once that happens.
+
 ## Decisions to confirm and risks
 
-Nine choices in this document are assumptions of mine, not decisions of yours yet.
+Eight choices in this document are assumptions of mine, not decisions of yours yet.
 
 - [ ] **Commit path.** `:w` commits synchronously through one Edge Function call, and the queue carries derived work. The alternative is queue-first saving. I chose synchronous because `:wq` and `:q` need a definite result and the conflict check has to happen at commit either way.
 - [ ] **Text styling.** Font size and color apply to a whole box (assumed), or to runs of text inside a box.
-- [ ] **Text engine.** CodeMirror 6 with the Vim extension (assumed), or a custom Vim engine.
 - [ ] **PDF export.** A queue worker (assumed), or the browser's print-to-PDF for v1.
 - [ ] **Losing draft.** The PRD says the cloud wins. This design also keeps the losing local draft as a backup until the user dismisses it, so a conflict does not silently destroy work. Confirm the backup.
 - [ ] **First name storage.** A `profiles` table (assumed, queryable), or Supabase user metadata (lighter).
@@ -187,5 +194,4 @@ Checked Nov 15, 2026.
 - [Supabase Queues](https://supabase.com/docs/guides/queues), [Queues API](https://supabase.com/docs/guides/queues/api), [pgmq reference](https://supabase.com/docs/guides/queues/pgmq), [Queues announcement](https://supabase.com/blog/supabase-queues), [Queues features page](https://supabase.com/features/queues)
 - [Edge Functions limits](https://supabase.com/docs/guides/functions/limits)
 - [Storage access control](https://supabase.com/docs/guides/storage/security/access-control), [Row Level Security](https://supabase.com/docs/guides/database/row-level-security)
-- [@replit/codemirror-vim](https://github.com/replit/codemirror-vim)
 - [Google Slides API z-order request](https://hexdocs.pm/google_api_slides/GoogleApi.Slides.V1.Model.UpdatePageElementsZOrderRequest.html)
