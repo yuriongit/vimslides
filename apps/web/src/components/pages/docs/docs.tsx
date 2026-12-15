@@ -125,6 +125,8 @@ function FilterableTable({
                         >
                           {cell}
                         </Badge>
+                      ) : cell === "n/a" ? (
+                        <span className="font-medium text-foreground">n/a</span>
                       ) : (
                         cell
                       )}
@@ -301,7 +303,7 @@ export function DocsView({ slug }: { slug?: string }) {
     }
   }, [checkScroll])
   return (
-    <div className="mx-auto min-h-full overflow-hidden overflow-y-auto flex w-full max-w-5xl justify-center gap-10 py-8">
+    <div className="mx-auto min-h-full overflow-hidden overflow-y-auto flex w-full max-w-7xl justify-center gap-10 py-8">
       <article className="flex min-h-0 min-w-0 max-h-[min(53rem,calc(100svh-8rem))] w-full max-w-6xl flex-1 flex-col gap-8 rounded-2xl border bg-card p-8">
         <Breadcrumb>
           <BreadcrumbList>
@@ -354,39 +356,37 @@ export function DocsView({ slug }: { slug?: string }) {
             </section>
           ))}
         </div>
-        <div className="flex min-h-10 items-center justify-center">
-          <AnimatePresence>
-            {hasMoreBelow && (
-              <motion.button
-                type="button"
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{
-                  opacity: 0,
-                  y: 6,
-                  transition: { duration: 0.18, ease: "easeIn" },
+        <AnimatePresence>
+          {hasMoreBelow && (
+            <motion.button
+              type="button"
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{
+                opacity: 0,
+                y: 6,
+                transition: { duration: 0.18, ease: "easeIn" },
+              }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+              onClick={() =>
+                scrollRef.current?.scrollBy({ top: 180, behavior: "smooth" })
+              }
+              aria-label="Scroll down for more"
+              className="flex items-center gap-1.5 self-center rounded-full border border-border bg-muted/60 p-1.5 text-base text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+            >
+              <motion.span
+                animate={{ y: [0, 2.5, 0] }}
+                transition={{
+                  duration: 1.4,
+                  repeat: Infinity,
+                  ease: "easeInOut",
                 }}
-                transition={{ duration: 0.2, ease: "easeOut" }}
-                onClick={() =>
-                  scrollRef.current?.scrollBy({ top: 180, behavior: "smooth" })
-                }
-                aria-label="Scroll down for more"
-                className="flex items-center gap-1.5 rounded-full border border-border bg-muted/60 p-1.5 text-base text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
               >
-                <motion.span
-                  animate={{ y: [0, 2.5, 0] }}
-                  transition={{
-                    duration: 1.4,
-                    repeat: Infinity,
-                    ease: "easeInOut",
-                  }}
-                >
-                  <ChevronDown className="h-4 w-4" />
-                </motion.span>
-              </motion.button>
-            )}
-          </AnimatePresence>
-        </div>
+                <ChevronDown className="h-4 w-4" />
+              </motion.span>
+            </motion.button>
+          )}
+        </AnimatePresence>
       </article>
       <aside className="hidden w-40 shrink-0 xl:block">
         <div className="sticky top-40 flex h-full flex-col justify-between">

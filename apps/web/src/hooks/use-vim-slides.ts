@@ -1640,6 +1640,7 @@ export function useVimSlides({
             setIsPresenting(true)
             break
           }
+          case "exp":
           case "export": {
             const format = arg.trim().toLowerCase()
             if (format === "raw") {
