@@ -80,7 +80,7 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               {
                 title: "3. Keybindings",
                 description:
-                  "Every motion, operator, text object, alignment shortcut, and presenter binding.",
+                  "Every motion, operator, text object, alignment shortcut, mini-vim input key, and presenter binding.",
                 to: "/docs/keybindings",
                 badge: "Reference",
               },
@@ -230,6 +230,39 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
             type: "callout",
             title: "Which-Key Reference",
             body: "Pause mid-sequence (such as g, a, s, or d) or click Which-Key in the top bar to open a live, context-aware binding popup.",
+          },
+        ],
+      },
+      {
+        id: "settings",
+        title: "Settings",
+        blocks: [
+          {
+            type: "p",
+            text: "Settings live on their own page at /settings, reachable from the app navigation or with the :settings ex command. They are saved per account: the API serves defaults until you save, so a fresh account behaves like a saved one. Changes preview live (theme and accent color) but only persist when you choose Save; Cancel discards the draft, and leaving with unsaved changes asks first.",
+          },
+          {
+            type: "table",
+            headers: ["Group", "Settings"],
+            rows: [
+              [
+                "Appearance",
+                "Theme (light, dark, or system) and accent color (six Catppuccin-paired swatches)",
+              ],
+              [
+                "Editor",
+                "Confirm before cloud writes (:w, :wq, :x), show key hints (the which-key bar), and use Mini-Vim in all input-areas (off by default)",
+              ],
+              [
+                "Presentations",
+                "Default dashboard order (key and direction) and default view (grid or list)",
+              ],
+            ],
+          },
+          {
+            type: "callout",
+            title: "Leaving the Editor",
+            body: ":settings navigates through the same unsaved-changes prompt as :wq and :q, so a dirty buffer is never dropped silently.",
           },
         ],
       },
@@ -429,7 +462,7 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
     slug: "keybindings",
     title: "Keybindings",
     description:
-      "Complete modal keymap for BASE scope, TEXT scope, and Presenter mode.",
+      "Complete modal keymap for BASE scope, TEXT scope, Mini-Vim in input areas, and Presenter mode.",
     badge: "Reference",
     prev: { title: "Ex Commands", href: "/docs/ex-commands" },
     sections: [
@@ -606,6 +639,132 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
                 "Paste from text register or synced system clipboard",
               ],
             ],
+          },
+        ],
+      },
+      {
+        id: "mini-vim",
+        title: "Mini-Vim (Input Areas)",
+        blocks: [
+          {
+            type: "p",
+            text: "Mini-Vim brings a basic set of Vim keys to every input area: text fields, textareas, and the form fields across the app. It is off by default — enable it under Settings → Editor → Use Mini-Vim in all input-areas. The in-box TEXT editor already runs the full engine, so it is not affected, and the canvas ex-command line supports the same keys as part of the editor itself.",
+          },
+          {
+            type: "table",
+            searchable: true,
+            headers: ["Key", "Category", "Action"],
+            rows: [
+              [
+                "Esc",
+                "Mode",
+                "Insert → NORMAL: a gliding block cursor replaces the native caret and typing pauses",
+              ],
+              [
+                "Esc",
+                "Mode",
+                "In NORMAL: cancel a pending operator; a bare second Esc closes the surrounding overlay",
+              ],
+              [
+                "i / a / I / A",
+                "Mode",
+                "Return to INSERT at the cursor, after it, at line start, or line end",
+              ],
+              [
+                "h l / Space",
+                "Motion",
+                "Move one character backward or forward",
+              ],
+              [
+                "w / b / e",
+                "Motion",
+                "Word forward, backward, and end (punctuation runs count as words)",
+              ],
+              [
+                "0 / ^ / $",
+                "Motion",
+                "Line start, first non-blank, or last character of the line",
+              ],
+              [
+                "j / k",
+                "Motion",
+                "Textareas: move one visual line up or down, keeping the cursor's pixel column",
+              ],
+              [
+                "gg / G",
+                "Motion",
+                "Textareas: jump to the start or the last line of the buffer",
+              ],
+              [
+                "Enter",
+                "Motion",
+                "Textareas in NORMAL: first non-blank of the next line; single-line fields keep native Enter so forms still submit",
+              ],
+              [
+                "u",
+                "Undo",
+                "Step backward through the browser's native undo stack (Ctrl+Z works the same way)",
+              ],
+              [
+                "x / X / D / C / S / Y",
+                "Edit",
+                "Delete a char either side, change or delete to end of line, change or yank the line",
+              ],
+              [
+                "p / P",
+                "Register",
+                "Paste from the shared register after or before the cursor (xp transposes); yanks sync to the system clipboard",
+              ],
+            ],
+          },
+          {
+            type: "table",
+            searchable: true,
+            headers: ["Keys", "Action"],
+            rows: [
+              [
+                "d / c / y + motion",
+                "Delete, change, or yank over a motion (dw, c$, yb, c^)",
+              ],
+              [
+                "dd / cc / yy",
+                "Linewise doubles: textareas operate on the whole line, single-line fields treat the field as the line",
+              ],
+              ["iw / aw", "Inner/around word (or punctuation run)"],
+              [
+                "i\" / a\" / i' / a' / i` / a`",
+                "Inside/around the enclosing quote pair",
+              ],
+              [
+                "i( / a( / i[ / a[ / i{ / a{ / i< / a<",
+                "Inside/around a bracket pair (nesting-aware, cursor on either end)",
+              ],
+            ],
+          },
+          {
+            type: "table",
+            headers: ["Key", "Visual Mode Action"],
+            rows: [
+              [
+                "v / V",
+                "Charwise (inclusive of the active character) or linewise visual mode",
+              ],
+              ["Motions", "Extend the selection (h l w b e 0 ^ $ j k gg G)"],
+              ["o", "Swap the selection anchor and active end"],
+              ["d / x", "Delete the selection and return to NORMAL"],
+              ["y", "Yank the selection and return to NORMAL"],
+              ["c / s", "Delete the selection and return to INSERT"],
+            ],
+          },
+          {
+            type: "callout",
+            title: "Textarea Extras",
+            body: "Textareas get the extended commands (j / k, dd / cc, J, o / O, gg / G); single-line inputs keep their one-line equivalents. Edits run through the browser's own editing commands, so React-controlled fields stay in sync and every edit lands on the native undo stack.",
+          },
+          {
+            type: "callout",
+            title: "Planned Change",
+            body: "The ex-command line currently supports these keys regardless of the setting. It will move behind the Use Mini-Vim toggle in a later change — remove this note once that happens.",
           },
         ],
       },
