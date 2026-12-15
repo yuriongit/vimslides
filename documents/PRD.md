@@ -123,6 +123,7 @@ Editing is draft-then-save: theme and accent preview live while the draft change
 - **Confirm before cloud writes** — the confirmation prompt on `:w`, `:wq` and `:x`.
 - **Show key hints** — the which-key hint bar shown while composing key sequences.
 - **Use Mini-Vim in all input-areas** — off by default; see the next section.
+- **Open sidebar by default** — whether the dashboard sidebar starts expanded; on by default.
 - **Default list order and view** — how `/presentations` sorts and lays out on load.
 
 `:settings` opens the page from the editor's ex command line and from the dashboard's `:` command bar.

@@ -158,7 +158,7 @@ function Presentations() {
       ) : presentationsQuery.isError ? (
         <p>{`Error: ${presentationsQuery.error.message}`}</p>
       ) : (
-        <SidebarProvider>
+        <SidebarProvider defaultOpen={settings?.sidebar_open ?? true}>
           <AppSidebar />
           <PresentationsList
             user={user.user}

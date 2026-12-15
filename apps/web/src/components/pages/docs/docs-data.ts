@@ -255,7 +255,7 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               ],
               [
                 "Presentations",
-                "Default dashboard order (key and direction) and default view (grid or list)",
+                "Open sidebar by default, default dashboard order (key and direction), and default view (grid or list)",
               ],
             ],
           },

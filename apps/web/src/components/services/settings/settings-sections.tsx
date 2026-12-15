@@ -405,6 +405,17 @@ export function SettingsSections({ draft, onPatch }: SettingsSectionsProps) {
         />
         <div className="overflow-hidden rounded-xl bg-primary/10 dark:bg-primary/5">
           <SettingRow
+            label="Open sidebar by default"
+            description="Show the dashboard sidebar when the presentations page loads."
+            htmlFor="settings-sidebar-open"
+          >
+            <Switch
+              id="settings-sidebar-open"
+              checked={draft.sidebar_open}
+              onCheckedChange={(checked) => onPatch({ sidebar_open: checked })}
+            />
+          </SettingRow>
+          <SettingRow
             label="Default list order"
             description="Sort order used when the dashboard loads."
             htmlFor="settings-order-key"
