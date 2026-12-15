@@ -153,7 +153,7 @@ export function SettingsPanel({ saved, saveFn }: SettingsPanelProps) {
   }
 
   return (
-    <div className="">
+    <div>
       <UnsavedChangesDialog
         open={leaveGate !== null}
         title="Unsaved settings changes"
@@ -163,7 +163,7 @@ export function SettingsPanel({ saved, saveFn }: SettingsPanelProps) {
         onCancel={handleCancelLeave}
       />
       <div className="flex justify-center w-full">
-        <div className="flex max-h-[min(53rem,calc(100svh-9rem))] min-h-0 w-full max-w-5xl flex-col rounded-2xl border bg-card p-8">
+        <div className="flex max-h-[min(53rem,calc(100svh-9rem))] min-h-0 w-full max-w-4xl flex-col rounded-2xl border bg-card p-8">
           <header className="flex flex-col gap-1 pb-6">
             <h1 className="text-2xl font-bold tracking-[-0.045em] text-primary font-special sm:text-3xl">
               Settings
