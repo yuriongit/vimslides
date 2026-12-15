@@ -324,7 +324,7 @@ export function SettingsSections({ draft, onPatch }: SettingsSectionsProps) {
           description="Customize how VimSlides looks on this device."
           icon={Palette}
         />
-        <div className="overflow-hidden rounded-xl border bg-card">
+        <div className="overflow-hidden rounded-xl bg-primary/5">
           <SettingRow
             label="Theme"
             description="Select the color scheme for the interface."
@@ -351,7 +351,7 @@ export function SettingsSections({ draft, onPatch }: SettingsSectionsProps) {
           description="Defaults for the canvas editor and its commands."
           icon={SlidersHorizontal}
         />
-        <div className="overflow-hidden rounded-xl border bg-card">
+        <div className="overflow-hidden rounded-xl bg-primary/5">
           <SettingRow
             label="Confirm before cloud writes"
             description="Ask before :w, :wq, and :x save changes to the cloud."
@@ -403,7 +403,7 @@ export function SettingsSections({ draft, onPatch }: SettingsSectionsProps) {
           description="Defaults for the presentations dashboard."
           icon={LayoutGrid}
         />
-        <div className="overflow-hidden rounded-xl border bg-card">
+        <div className="overflow-hidden rounded-xl bg-primary/5">
           <SettingRow
             label="Default list order"
             description="Sort order used when the dashboard loads."
