@@ -3,9 +3,9 @@ import type { UseMutateAsyncFunction } from "@tanstack/react-query"
 import {
   DESCRIPTION_MAX_LENGTH,
   type Ok,
-  type Presentation,
   type PresentationCreationForm,
   PresentationCreationFormSchema,
+  type PresentationSummary,
   type PresentationUpdate,
   TITLE_MAX_LENGTH,
 } from "@vss/shared"
@@ -44,9 +44,9 @@ export function useUpdatePresentation({
   updateFn: UseMutateAsyncFunction<Ok, Error, PresentationUpdate>
 }) {
   const [open, setOpen] = useState(false)
-  const [target, setTarget] = useState<Presentation | null>(null)
+  const [target, setTarget] = useState<PresentationSummary | null>(null)
 
-  function openUpdatePresentation(presentation: Presentation) {
+  function openUpdatePresentation(presentation: PresentationSummary) {
     setTarget(presentation)
     setOpen(true)
   }
@@ -87,7 +87,7 @@ function UpdatePresentationForm({
   presentation,
   onSubmit,
 }: {
-  presentation: Presentation
+  presentation: PresentationSummary
   onSubmit: (data: PresentationCreationForm) => Promise<void>
 }) {
   const form = useForm({
@@ -246,7 +246,7 @@ export function UpdatePresentationSheet({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  presentation: Presentation | null
+  presentation: PresentationSummary | null
   onSubmit: (data: PresentationCreationForm) => Promise<void>
 }) {
   if (!presentation) return null

@@ -1,4 +1,4 @@
-import type { Presentation, PresentationOrderBy } from "@vss/shared"
+import type { PresentationOrderBy, PresentationSummary } from "@vss/shared"
 import { toast } from "@/components/ui/toast"
 
 type CommandBase = {
@@ -21,7 +21,7 @@ export type ActionCommand = CommandBase & {
 
 export type PickerCommand = CommandBase & {
   kind: "picker"
-  onPick: (presentation: Presentation) => void
+  onPick: (presentation: PresentationSummary) => void
 }
 
 export type PresentationCommand = ActionCommand | PickerCommand
@@ -34,9 +34,9 @@ type PresentationCommands = {
   onList: () => void
   onOrder: (order: PresentationOrderBy) => void
   onClose: () => void
-  onOpen: (presentation: Presentation) => void
-  onDelete: (presentation: Presentation) => void
-  onEdit: (presentation: Presentation) => void
+  onOpen: (presentation: PresentationSummary) => void
+  onDelete: (presentation: PresentationSummary) => void
+  onEdit: (presentation: PresentationSummary) => void
 }
 
 const ORDER_USAGE = ":order <modified/mod|created/cre> <asc|desc>"

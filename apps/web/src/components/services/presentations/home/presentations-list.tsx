@@ -3,10 +3,10 @@ import type { UseMutateAsyncFunction } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import type {
   Ok,
-  Presentation,
   PresentationId,
   PresentationInsert,
   PresentationOrderBy,
+  PresentationSummary,
   PresentationUpdate,
 } from "@vss/shared"
 import {
@@ -20,6 +20,7 @@ import {
 import { useState } from "react"
 import { DeletePresentationDialog } from "@/components/services/presentations/home/command-bar/delete-presentation-dialog"
 import { definePresentationCommands } from "@/components/services/presentations/home/presentation-commands"
+import { PresentationPreviewImage } from "@/components/services/presentations/home/presentation-preview-image"
 import { PresentationActionsDropdown } from "@/components/services/presentations/home/presentations-actions-dropdown"
 import {
   CreatePresentationSheet,
@@ -29,7 +30,6 @@ import {
   UpdatePresentationSheet,
   useUpdatePresentation,
 } from "@/components/services/presentations/home/presentations-update-form"
-import { SlidePreview } from "@/components/services/presentations/home/slide-preview"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
   PresentationsCmdBar,
@@ -127,7 +127,7 @@ export function PresentationsList({
   deleteFn,
   updateFn,
 }: {
-  presentations: Presentation[]
+  presentations: PresentationSummary[]
   user: User
   orderBy: PresentationOrderBy
   onOrderChange: (order: PresentationOrderBy) => void
@@ -138,7 +138,7 @@ export function PresentationsList({
     Error,
     ImportedPresentationData
   >
-  syncFn: () => Promise<Presentation[]>
+  syncFn: () => Promise<PresentationSummary[]>
   deleteFn: UseMutateAsyncFunction<void, Error, PresentationId>
   updateFn: UseMutateAsyncFunction<Ok, Error, PresentationUpdate>
 }) {
@@ -155,10 +155,12 @@ export function PresentationsList({
   const { layout, setLayout } = usePresentationsLayout(defaultLayout)
   const navigate = useNavigate()
   usePresentationsViewBar(openCmdBar, setOpenCmdBar)
-  const [deleteTarget, setDeleteTarget] = useState<Presentation | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<PresentationSummary | null>(
+    null,
+  )
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
-  function requestDelete(presentation: Presentation) {
+  function requestDelete(presentation: PresentationSummary) {
     setDeleteTarget(presentation)
     setDeleteOpen(true)
   }
@@ -431,7 +433,11 @@ export function PresentationsList({
                     aria-label={`Open ${p.title}`}
                   >
                     <ItemHeader>
-                      <SlidePreview slides={p.slides} className="rounded-md" />
+                      <PresentationPreviewImage
+                        url={p.previewUrl}
+                        title={p.title}
+                        onUrlExpired={() => void syncFn()}
+                      />
                     </ItemHeader>
                     <ItemContent className="pt-4">
                       <ItemTitle>{p.title}</ItemTitle>

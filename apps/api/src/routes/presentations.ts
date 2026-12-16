@@ -7,7 +7,7 @@ import { Elysia, status } from "elysia"
 import { z } from "zod"
 import type { supabaseEntries } from "../lib/clients/supabase/supabase.client"
 import { supabaseCtx } from "../lib/clients/supabase/supabase-middleware"
-import { createAssetUploadUrl } from "../lib/s3"
+import { createAssetUploadUrl, deleteAsset, getPreviewUrl } from "../lib/s3"
 import { ApiError } from "../middleware/error"
 import type { Json } from "../types/database.types"
 
@@ -206,13 +206,25 @@ export const presentationRoutes = new Elysia()
   .delete(
     "/presentations",
     async ({ body, supabase, jwtClaims }) => {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("presentations")
         .delete()
         .eq("public_id", body.public_id)
         .eq("user_id", jwtClaims.sub)
+        .select("public_id, preview_key")
 
       if (error) throw new ApiError(Number(error.code), error.message)
+
+      // The preview object outlives nothing: drop it with the row. Best
+      // effort — a failed delete leaves an orphan, not a broken API.
+      const previewKey = data?.[0]?.preview_key
+      if (previewKey) {
+        try {
+          await deleteAsset(previewKey)
+        } catch (err) {
+          console.error(`Failed to delete preview object ${previewKey}:`, err)
+        }
+      }
 
       return { ok: true }
     },
@@ -224,14 +236,31 @@ export const presentationRoutes = new Elysia()
       const orderBy = query.orderBy
       const { data, error } = await supabase
         .from("presentations")
-        .select("*")
+        // Summary columns only: the slides jsonb is the heavy part of the
+        // row, and the dashboard renders a thumbnail URL, never slides.
+        .select(
+          "public_id, title, description, slide_count, last_modified, created_at, preview_key",
+        )
         .eq("user_id", jwtClaims.sub)
         .order(ORDER_BY_COLUMNS[orderBy?.key ?? "lastModified"], {
           ascending: orderBy?.direction === "asc",
         })
       if (error) throw error
 
-      return data
+      // Signing is local (no network), so presigning per row stays cheap.
+      return await Promise.all(
+        (data ?? []).map(async (row) => ({
+          public_id: row.public_id,
+          title: row.title,
+          description: row.description,
+          slide_count: row.slide_count,
+          last_modified: row.last_modified,
+          created_at: row.created_at,
+          previewUrl: row.preview_key
+            ? await getPreviewUrl(row.preview_key)
+            : null,
+        })),
+      )
     },
     { query: ListQuerySchema },
   )

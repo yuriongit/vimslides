@@ -1,4 +1,4 @@
-import type { Presentation } from "@vss/shared"
+import type { PresentationSummary } from "@vss/shared"
 import {
   clearPresentationConflict,
   getPresentationDirtyMeta,
@@ -24,7 +24,7 @@ export interface PresentationsSyncSummary {
  * as a conflict when cloud changed since their last sync point.
  */
 function reconcilePresentation(
-  presentation: Presentation,
+  presentation: PresentationSummary,
 ): PresentationSyncOutcome {
   const id = presentation.public_id
 
@@ -44,7 +44,7 @@ function reconcilePresentation(
 }
 
 export function reconcileLocalPresentations(
-  presentations: Presentation[],
+  presentations: PresentationSummary[],
 ): PresentationsSyncSummary {
   const summary: PresentationsSyncSummary = {
     clean: 0,

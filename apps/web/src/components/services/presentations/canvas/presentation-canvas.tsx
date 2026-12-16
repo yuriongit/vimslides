@@ -136,7 +136,7 @@ function getBoxTypographyClasses(box: TextBox): string {
         : "text-left",
   )
 }
-export function StaticSlideBox({ box }: { box: CanvasBox }) {
+function StaticSlideBox({ box }: { box: CanvasBox }) {
   if (isImageBox(box)) {
     return (
       <img

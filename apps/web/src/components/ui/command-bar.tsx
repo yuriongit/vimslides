@@ -1,4 +1,4 @@
-import type { Presentation } from "@vss/shared"
+import type { PresentationSummary } from "@vss/shared"
 import { useEffect, useState } from "react"
 import type {
   ActionCommand,
@@ -49,7 +49,7 @@ type PresentationsViewBarProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   commands: PresentationCommand[]
-  presentations: Presentation[]
+  presentations: PresentationSummary[]
 }
 
 export function PresentationsCmdBar({
@@ -102,7 +102,7 @@ export function PresentationsCmdBar({
     onOpenChange(false)
   }
 
-  function handleSelectPresentation(presentation: Presentation) {
+  function handleSelectPresentation(presentation: PresentationSummary) {
     activePicker?.onPick(presentation)
     onOpenChange(false)
   }
