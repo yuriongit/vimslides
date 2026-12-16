@@ -15,6 +15,9 @@ Keep it free of React, browser APIs, and app-specific logic.
 - Schemas use `import z4 from "zod/v4"` and reuse shapes from `PresentationSchema`. Keep the
   validation rules aligned with DB constraints (`TITLE_MAX_LENGTH` 100, `DESCRIPTION_MAX_LENGTH`
   250) and with API request validation.
+- `PresentationSummary` (presentations schemas) is the list-row shape: presentation metadata plus
+  a presigned `previewUrl`, never the `slides` jsonb. The full `Presentation` stays the
+  single-get/import shape; do not merge the two.
 - `src/types/database.types.ts` is generated. Keep it in sync with
   `apps/api/src/types/database.types.ts`; do not hand-edit either copy.
 - There is no build step: apps consume the TypeScript source directly through `workspace:*`, so

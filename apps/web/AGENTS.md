@@ -33,6 +33,14 @@ only from the root. There is no test suite configured.
 - `src/components/pages/` — landing, docs, and about content.
 - `src/components/ui/` — shadcn/base-vega primitives; add/update via the shadcn CLI using
   `components.json`.
+- `src/lib/preview-thumbnail.ts` — save-time preview pipeline: a 640x360 canvas render of the
+  first slide that mirrors `StaticSlideBox` (shared layout constants so the two cannot drift),
+  token colors resolved via `getComputedStyle`, `document.fonts.load()` before drawing, and
+  placeholder rectangles for images that fail to load or would taint the canvas. Uploads via
+  presigned PUT, confirms via the API, gated by
+  `SHA-256({ firstSlide, theme, fontFamily, aspect, RENDERER_VERSION })` against the stored
+  preview hash, single-flight with latest-wins. Runs after `writeToCloud` resolves; never blocks
+  or fails the save, and nothing else may trigger it.
 - `src/hooks/use-vim-slides.ts` — editor state and key handling (modes, motions, ex commands,
   undo/redo, local drafts, cloud writes). Changes here affect the core workflow.
 - `src/lib/clients/` — Eden API client (`api/`) and Supabase client (`supabase/`);
@@ -45,7 +53,11 @@ only from the root. There is no test suite configured.
 - TanStack Query owns server state; CRUD currently lives in the route components with
   `useQuery`/`useMutation` and invalidation, not route loaders.
 - API calls go through `api.presentations...` with `getAuthHeaders()`. Keep request/response shapes
-  aligned with `apps/api` and `@vss/shared`.
+  aligned with `apps/api` and `@vss/shared`. The presentations LIST response is a summary shape
+  (`PresentationSummary` from `@vss/shared`): metadata plus `previewUrl`, never the `slides` jsonb.
+  Dashboard grid cards render `<img src={previewUrl}>` in a fixed 16:9 container with a shimmer
+  while loading and an identical-size "No preview" state for null or failed URLs (one list refetch
+  if a presigned URL looks expired); the single-presentation GET still returns full slides.
 - `_authenticated.tsx` guards routes with `supabase.auth.getSession()` and exposes `user` through
   route context.
 - Edits live in memory (no `localStorage` for presentation data); `:w`/`:wq` confirm the write first

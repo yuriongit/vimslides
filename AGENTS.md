@@ -53,6 +53,24 @@ and typechecks. Commit lockfile changes when dependencies change.
 - Never read, quote, create, or commit gitignored files (`.env`, `node_modules`,
   `dist`, `.tanstack`, `*.tsbuildinfo`, `.localstack`). Refer to env var names, not values. (`.env.local` is the ONLY file that's fine for viewing, nothing else)
 
+## Presentation previews
+
+The dashboard grid shows a thumbnail of each presentation's first slide, served from S3 — never
+drawn client-side in the list, and the list endpoint never returns slide JSON.
+
+- Generated in the browser at save time only (`:w`/`:wq`/`:x`/`ZZ` — the one `writeToCloud` path):
+  a 640x360 WebP canvas render of slide 1, uploaded via a presigned PUT to
+  `previews/{userId}/{presentationId}/{version}.webp` (version = preview hash), then confirmed so
+  the API stores `preview_key`/`preview_hash` and deletes the replaced object. The API does no
+  image processing; `GET /presentations` returns presigned GET URLs (`previewUrl`) instead.
+- Generation is hash-gated (first slide + active theme + font + aspect + `RENDERER_VERSION`), so
+  unchanged first slides skip the draw/upload, and a failed generation never fails the save. Images
+  that fail to load (or would taint the canvas) draw a placeholder rectangle instead.
+- Env vars: existing `S3_*`/`AWS_*` set plus optional `S3_PREVIEW_UPLOAD_EXPIRY_SECONDS`
+  (default 300) and `S3_PREVIEW_GET_EXPIRY_SECONDS` (default 3600). Production bucket, CORS for
+  the web origins, and IAM scoped to the `previews/` prefix are provisioned manually — report and
+  propose, never create from the repo.
+
 ## Generated files
 
 Do not hand-edit generated files:

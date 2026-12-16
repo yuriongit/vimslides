@@ -39,15 +39,26 @@ throws. `supabaseEntries` applies CORS, requires claims, and creates the Supabas
 ## Structure
 
 - `src/routes/presentations.ts` — all presentation endpoints and local slide Zod schemas.
+- `src/routes/preview.ts` — presentation preview presign/confirm endpoints.
 - `src/middleware/error.ts` — `ApiError`, validation → 422, not found → 404, fallback → 500.
 - `src/lib/clients/supabase/` — `supabaseEntries`, `supabaseCtx`, and `wrapElysia`.
-- `src/lib/s3.ts` — S3 client, presigned PUT URLs, and asset deletion.
+- `src/lib/s3.ts` — S3 client, presigned PUT URLs, asset deletion, and `getPreviewUrl(key)`, the
+  single seam that mints presigned GET URLs for previews (swap in a CDN here later).
 - `src/types/database.types.ts` — generated Supabase types; do not hand-edit.
 
 ## Routes and data rules
 
 - All `/presentations` endpoints are authenticated: create, list, get by `public_id` UUID, patch,
   delete, and create an asset upload URL.
+- Preview endpoints (`src/routes/preview.ts`): `POST /presentations/:id/preview/upload-url`
+  returns `{ uploadUrl, key }` for a presigned PUT under
+  `previews/{userId}/{publicId}/{version}.webp`; `POST /presentations/:id/preview/confirm` takes
+  `{ key }` only, verifies the key belongs to the caller's presentation, stores
+  `preview_key`/`preview_hash`, and deletes the replaced object. There is no DELETE preview
+  endpoint: a presentation always has at least one slide, so a preview is only ever replaced.
+- `GET /presentations` selects explicit summary columns only — never the `slides` jsonb — and
+  maps each row's `preview_key` through `getPreviewUrl(key)` so rows carry `previewUrl` and no
+  slide content. Presentation delete also removes its S3 preview object.
 - Scope every query by owner via `.eq("user_id", jwtClaims.sub)`. Handlers receive `supabase` and
   `jwtClaims` from the middleware.
 - Validate bodies/params with Zod. Use shared schemas from `@vss/shared` for patch/delete; local
@@ -60,8 +71,9 @@ throws. `supabaseEntries` applies CORS, requires claims, and creates the Supabas
 
 Use env var names only; never commit or quote `.env.local` values. Required names include `PORT`,
 `FRONTEND_URL` (CORS), Supabase URL/keys and `SUPABASE_JWKS_URL`, and S3 region/bucket/public URL,
-credentials, plus optional `S3_ENDPOINT` for LocalStack. Local Supabase runs via `supabase/`;
-LocalStack via `compose.yml` on port 4566.
+credentials, plus optional `S3_ENDPOINT` for LocalStack. Preview URL expiry is env-tunable:
+optional `S3_PREVIEW_UPLOAD_EXPIRY_SECONDS` (default 300) and `S3_PREVIEW_GET_EXPIRY_SECONDS`
+(default 3600). Local Supabase runs via `supabase/`; LocalStack via `compose.yml` on port 4566.
 
 `.railway/railway.ts` declares a `/health` check, but no such route exists yet; verify before
 relying on it.
