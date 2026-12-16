@@ -42,6 +42,8 @@ export type Database = {
           id: number
           last_modified: string
           public_id: string
+          preview_hash: string | null
+          preview_key: string | null
           schema_version: number
           slide_count: number
           slides: Json
@@ -56,6 +58,8 @@ export type Database = {
           id?: number
           last_modified?: string
           public_id?: string
+          preview_hash?: string | null
+          preview_key?: string | null
           schema_version?: number
           slide_count?: number
           slides?: Json
@@ -69,6 +73,8 @@ export type Database = {
           id?: number
           last_modified?: string
           public_id?: string
+          preview_hash?: string | null
+          preview_key?: string | null
           schema_version?: number
           slide_count?: number
           slides?: Json

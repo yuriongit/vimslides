@@ -12,6 +12,9 @@ type DbPresentationUpdate = Omit<
   | "slide_count"
   | "user_id"
   | "created_at"
+  // Preview columns are written only by the preview confirm endpoint.
+  | "preview_hash"
+  | "preview_key"
 >
 export type PresentationUpdate = {
   public_id: PresentationId
