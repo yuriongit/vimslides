@@ -156,6 +156,9 @@ export function StaticSlideBox({ box }: { box: CanvasBox }) {
   }
   const colorProps = getBoxColorProps(box.color)
   return (
+    // Mirrors the editor box exactly (inline-block auto-fit, max width,
+    // padding, break-word) so present, print, and previews render what the
+    // editor shows. Editor-only chrome (cursor, empty-box hint) stays out.
     <div
       style={{
         left: box.x,
@@ -165,12 +168,14 @@ export function StaticSlideBox({ box }: { box: CanvasBox }) {
         ...colorProps.style,
       }}
       className={cn(
-        "absolute whitespace-pre-wrap leading-snug",
+        "absolute inline-block max-w-205 whitespace-pre-wrap rounded-xs px-2 py-1 leading-snug",
         colorProps.className,
         getBoxTypographyClasses(box),
       )}
     >
-      {box.text}
+      <span className="block whitespace-pre-wrap wrap-break-word">
+        {box.text}
+      </span>
     </div>
   )
 }
