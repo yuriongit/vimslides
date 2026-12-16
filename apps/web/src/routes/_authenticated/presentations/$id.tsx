@@ -176,6 +176,7 @@ function PresentationEditor() {
       />
       <PresentationCanvas
         initialCloudSlides={cloudSlides}
+        initialPreviewHash={presentation.preview_hash}
         cloudLastModified={presentation.last_modified}
         onCloudWrite={handleCloudWrite}
         presentationId={presentation.public_id}

@@ -45,6 +45,13 @@ import {
   useVimSlides,
   type WhichKeyState,
 } from "@/hooks/use-vim-slides"
+import {
+  resolveAdaptiveColor,
+  TEXT_BOX_LINE_HEIGHT,
+  TEXT_BOX_MAX_WIDTH,
+  TEXT_BOX_PADDING_X,
+  TEXT_BOX_PADDING_Y,
+} from "@/lib/slide-layout"
 import { cn } from "@/lib/utils"
 import { UnsavedChangesDialog } from "./unsaved-changes-dialog"
 import {
@@ -64,6 +71,8 @@ interface PresentationCanvasProps {
   presentationId: string
   title?: string
   initialCloudSlides?: Slide[]
+  /** Preview hash of the last successful thumbnail (drives regeneration). */
+  initialPreviewHash?: string | null
   cloudLastModified?: string | null
   onCloudWrite?: (
     slides: Slide[],
@@ -110,14 +119,6 @@ const PRESET_COLORS = [
   { label: "14", textClass: "text-chart-10", bgClass: "bg-chart-10" },
   { label: "15", textClass: "text-chart-11", bgClass: "bg-chart-11" },
 ] as const
-const LEGACY_DARK_HEX = new Set(["#09090b", "#000000", "#000", "black"])
-function resolveAdaptiveColor(color?: string): string {
-  if (!color) return "text-foreground"
-  if (LEGACY_DARK_HEX.has(color.trim().toLowerCase())) {
-    return "text-foreground"
-  }
-  return color
-}
 function getBoxColorProps(rawColor?: string) {
   const color = resolveAdaptiveColor(rawColor)
   if (color.startsWith("text-")) {
@@ -156,19 +157,23 @@ function StaticSlideBox({ box }: { box: CanvasBox }) {
   }
   const colorProps = getBoxColorProps(box.color)
   return (
-    // Mirrors the editor box exactly (inline-block auto-fit, max width,
-    // padding, break-word) so present, print, and previews render what the
-    // editor shows. Editor-only chrome (cursor, empty-box hint) stays out.
+    // Mirrors the editor box exactly (inline-block auto-fit, shared layout
+    // constants, break-word) so present, print, and previews render what
+    // the editor shows. Editor-only chrome (cursor, empty-box hint) stays
+    // out.
     <div
       style={{
         left: box.x,
         top: box.y,
         fontSize: box.fontSize,
         zIndex: box.zIndex,
+        padding: `${TEXT_BOX_PADDING_Y}px ${TEXT_BOX_PADDING_X}px`,
+        maxWidth: TEXT_BOX_MAX_WIDTH,
+        lineHeight: TEXT_BOX_LINE_HEIGHT,
         ...colorProps.style,
       }}
       className={cn(
-        "absolute inline-block max-w-205 whitespace-pre-wrap rounded-xs px-2 py-1 leading-snug",
+        "absolute inline-block whitespace-pre-wrap rounded-xs",
         colorProps.className,
         getBoxTypographyClasses(box),
       )}
@@ -235,6 +240,7 @@ export function PresentationCanvas({
   presentationId,
   title = "Untitled Presentation",
   initialCloudSlides,
+  initialPreviewHash,
   cloudLastModified,
   onCloudWrite,
   onExitToDashboard,
@@ -287,6 +293,7 @@ export function PresentationCanvas({
     presentationId,
     initialTitle: title,
     cloudSlides: initialCloudSlides,
+    initialPreviewHash,
     cloudLastModified,
     onCloudWrite,
     onExitToDashboard: () => requestExitRef.current(),

@@ -126,7 +126,7 @@ export const presentationRoutes = new Elysia()
       const { data, error } = await supabase
         .from("presentations")
         .select(
-          "id, public_id, title, description, slide_count, slides, last_modified",
+          "id, public_id, title, description, slide_count, slides, last_modified, preview_hash",
         )
         .eq("public_id", params.id)
         .eq("user_id", jwtClaims.sub)
