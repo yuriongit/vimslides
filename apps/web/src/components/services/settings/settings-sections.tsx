@@ -20,6 +20,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ballmac/toggle-group"
 
 /** Section ids double as the sidebar scroll-spy anchors. */
 export const SETTINGS_SECTION_IDS = [
+  "settings-account",
   "settings-appearance",
   "settings-editor",
   "settings-presentations",
@@ -105,7 +106,7 @@ const ACCENT_OPTIONS: {
 ]
 
 /** One settings row: bold label + muted description left, control right-aligned. */
-function SettingRow({
+export function SettingRow({
   label,
   description,
   htmlFor,
@@ -134,7 +135,7 @@ function SettingRow({
 }
 
 /** Bold group heading with a muted description below it. */
-function GroupHeader({
+export function GroupHeader({
   id,
   title,
   description,
@@ -314,7 +315,7 @@ export function SettingsSections({ draft, onPatch }: SettingsSectionsProps) {
   return (
     <div className="flex flex-col gap-9">
       <section
-        id={SETTINGS_SECTION_IDS[0]}
+        id={SETTINGS_SECTION_IDS[1]}
         aria-labelledby="settings-appearance-heading"
         className="flex scroll-mt-4 flex-col gap-4"
       >
@@ -341,7 +342,7 @@ export function SettingsSections({ draft, onPatch }: SettingsSectionsProps) {
       </section>
 
       <section
-        id={SETTINGS_SECTION_IDS[1]}
+        id={SETTINGS_SECTION_IDS[2]}
         aria-labelledby="settings-editor-heading"
         className="flex scroll-mt-4 flex-col gap-4"
       >
@@ -393,7 +394,7 @@ export function SettingsSections({ draft, onPatch }: SettingsSectionsProps) {
       </section>
 
       <section
-        id={SETTINGS_SECTION_IDS[2]}
+        id={SETTINGS_SECTION_IDS[3]}
         aria-labelledby="settings-presentations-heading"
         className="flex scroll-mt-4 flex-col gap-4"
       >

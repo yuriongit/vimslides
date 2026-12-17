@@ -11,6 +11,7 @@ import { errorHandler } from "./middleware/error"
 import { mirrorRoutes } from "./routes/mirrors"
 import { presentationRoutes } from "./routes/presentations"
 import { previewRoutes } from "./routes/preview"
+import { profileRoutes } from "./routes/profile"
 import { settingsRoutes } from "./routes/settings"
 
 export const app = new Elysia()
@@ -20,6 +21,7 @@ export const app = new Elysia()
   .use(previewRoutes)
   .use(settingsRoutes)
   .use(mirrorRoutes)
+  .use(profileRoutes)
 
 export type App = typeof app
 

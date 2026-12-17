@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router"
+import { validateProfileNames } from "@vss/shared"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
@@ -10,13 +11,18 @@ import {
 } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { useNameFields } from "@/hooks/use-name-fields"
+import { getAuthHeaders } from "@/lib/auth/get-auth-headers"
+import { api } from "@/lib/clients/api/api.client"
 import { supabase } from "@/lib/clients/supabase/supabase.client"
+import { savePendingProfileNames } from "@/lib/pending-profile-names"
 import { cn } from "@/lib/utils"
 
 export function SignUpForm({
   className,
   ...props
 }: React.ComponentPropsWithoutRef<"div">) {
+  const names = useNameFields("", "")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [repeatPassword, setRepeatPassword] = useState("")
@@ -24,25 +30,48 @@ export function SignUpForm({
   const [isLoading, setIsLoading] = useState(false)
   const [success, setSuccess] = useState(false)
 
-  const handleSignUp = async (e: React.FormEvent) => {
+  async function handleSignUp(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
 
+    // Reveal name errors alongside any other problem.
+    names.markAllTouched()
     if (password !== repeatPassword) {
       setError("Passwords do not match")
       return
     }
+
     setIsLoading(true)
 
     try {
-      const { error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          emailRedirectTo: `${window.location.origin}/presentations`,
-        },
-      })
-      if (error) throw error
+      const { data: signUpData, error: signUpError } =
+        await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            emailRedirectTo: `${window.location.origin}/presentations`,
+          },
+        })
+      if (signUpError) throw signUpError
+
+      // Onboarding names: submit immediately when sign-up yielded a
+      // session (auto-confirm environments); otherwise stash them scoped
+      // to this email so the first authenticated load submits them.
+      const validated = validateProfileNames(names.firstName, names.lastName)
+      if (validated.names) {
+        if (signUpData.session) {
+          try {
+            const headers = await getAuthHeaders()
+            await api.profile.onboarding.post(validated.names, { headers })
+          } catch (err) {
+            console.error("Failed to submit onboarding names", err)
+            savePendingProfileNames({ email, ...validated.names })
+          }
+        } else {
+          savePendingProfileNames({ email, ...validated.names })
+        }
+      }
+
       setSuccess(true)
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : "An error occurred")
@@ -50,6 +79,13 @@ export function SignUpForm({
       setIsLoading(false)
     }
   }
+
+  const canSubmit =
+    names.isValid
+    && email.trim() !== ""
+    && password !== ""
+    && repeatPassword !== ""
+    && !isLoading
 
   return (
     <div className={cn("flex flex-col gap-6", className)} {...props}>
@@ -79,6 +115,42 @@ export function SignUpForm({
           <CardContent>
             <form onSubmit={handleSignUp}>
               <div className="flex flex-col gap-6">
+                <div className="grid gap-2">
+                  <Label htmlFor="first-name">First name</Label>
+                  <Input
+                    id="first-name"
+                    autoComplete="given-name"
+                    placeholder="Zoë"
+                    required
+                    value={names.firstName}
+                    onChange={(e) => names.changeFirst(e.target.value)}
+                    onBlur={names.blurFirst}
+                    aria-invalid={names.showFirstError}
+                  />
+                  {names.showFirstError && (
+                    <p className="text-sm text-red-500" role="alert">
+                      {names.firstError}
+                    </p>
+                  )}
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="last-name">Last name</Label>
+                  <Input
+                    id="last-name"
+                    autoComplete="family-name"
+                    placeholder="O'Brien"
+                    required
+                    value={names.lastName}
+                    onChange={(e) => names.changeLast(e.target.value)}
+                    onBlur={names.blurLast}
+                    aria-invalid={names.showLastError}
+                  />
+                  {names.showLastError && (
+                    <p className="text-sm text-red-500" role="alert">
+                      {names.lastError}
+                    </p>
+                  )}
+                </div>
                 <div className="grid gap-2">
                   <Label htmlFor="email">Email</Label>
                   <Input
@@ -115,7 +187,11 @@ export function SignUpForm({
                   />
                 </div>
                 {error && <p className="text-sm text-red-500">{error}</p>}
-                <Button type="submit" className="w-full" disabled={isLoading}>
+                <Button
+                  type="submit"
+                  className="w-full"
+                  disabled={!canSubmit || isLoading}
+                >
                   {isLoading ? "Creating an account..." : "Sign up"}
                 </Button>
               </div>
