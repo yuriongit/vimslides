@@ -66,8 +66,9 @@ only from the root. There is no test suite configured.
   Dashboard grid cards render `<img src={previewUrl}>` in a fixed 16:9 container whose state is
   keyed to the current URL: a card that starts without a preview mounts the image when one arrives,
   a URL swap shimmers until the new image loads, and null or failed URLs (including expired
-  presigned URLs) show an identical-size "No preview" tile (one list refetch per URL); the
-  single-presentation GET still returns full slides.
+  presigned URLs) show an identical-size "No preview" tile (one list refetch per
+  failure episode — a fresh URL gets a second chance, a broken preview settles);
+  the single-presentation GET still returns full slides.
 - `_authenticated.tsx` guards routes with `supabase.auth.getSession()` and exposes `user` through
   route context.
 - Edits live in memory (no `localStorage` for presentation data); `:w`/`:wq` confirm the write first

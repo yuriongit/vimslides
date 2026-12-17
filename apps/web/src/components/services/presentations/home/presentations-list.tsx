@@ -436,7 +436,7 @@ export function PresentationsList({
                       <PresentationPreviewImage
                         url={p.previewUrl}
                         title={p.title}
-                        onUrlExpired={() => void syncFn()}
+                        onUrlExpired={() => syncFn()}
                       />
                     </ItemHeader>
                     <ItemContent className="pt-4">

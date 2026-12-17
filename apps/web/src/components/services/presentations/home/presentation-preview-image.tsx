@@ -8,8 +8,9 @@ import { useRef, useState } from "react"
  * a save's confirm writes a fresh URL into the list cache), and a URL swap
  * shimmers until the new image is ready. Null or failed URLs (including
  * expired presigned URLs) fall back to an identical-size "No preview"
- * tile. A load failure refetches the list once per URL so a fresh
- * presigned URL gets a second chance.
+ * tile. A load failure refetches the list once per failure episode — a
+ * fresh URL gets a second chance; a genuinely broken preview settles on
+ * the tile instead of looping.
  */
 export function PresentationPreviewImage({
   url,
@@ -19,7 +20,7 @@ export function PresentationPreviewImage({
 }: {
   url: string | null
   title: string
-  onUrlExpired?: () => void
+  onUrlExpired?: (() => void) | (() => Promise<unknown>)
   className?: string
 }) {
   // Reset state during render when the URL prop changes (React's
@@ -28,14 +29,20 @@ export function PresentationPreviewImage({
   const [viewedUrl, setViewedUrl] = useState<string | null>(url)
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(url === null)
+  // Remount counter for retries: forces a fresh load attempt even when a
+  // refetched presigned URL is byte-identical (presigns minted within the
+  // same second produce the same string).
+  const [retryEpoch, setRetryEpoch] = useState(0)
+  // One refetch per failure episode. A refetch mints a fresh URL for the
+  // same key, so a per-URL guard could never terminate while the preview
+  // stays broken; this re-arms after a successful load so a later expiry
+  // still gets its chance.
+  const refetchedRef = useRef(false)
   if (viewedUrl !== url) {
     setViewedUrl(url)
     setReady(false)
     setFailed(url === null)
   }
-  // One refetch per URL: repeated failures of the same URL mean the
-  // preview is genuinely broken, not that the presigned URL went stale.
-  const refetchedForRef = useRef<string | null>(null)
 
   const showTile = url === null || failed
   return (
@@ -47,20 +54,26 @@ export function PresentationPreviewImage({
     >
       {!ready && !showTile
       // Same shimmer the cards use elsewhere; sits under the image and
-      // covers it while the new URL loads.
+      // covers it while the current URL loads.
       && <div className="absolute inset-0 animate-pulse bg-muted/60" />}
       {url !== null && !showTile && (
         <img
+          key={retryEpoch}
           src={url}
           alt={`Preview of ${title}`}
           loading="lazy"
-          onLoad={() => setReady(true)}
+          onLoad={() => {
+            setReady(true)
+            refetchedRef.current = false
+          }}
           onError={() => {
-            if (onUrlExpired && refetchedForRef.current !== url) {
-              refetchedForRef.current = url
-              // The refetched list brings a fresh URL through props; keep
-              // showing the shimmer until that lands or fails again.
-              onUrlExpired()
+            if (onUrlExpired && !refetchedRef.current) {
+              refetchedRef.current = true
+              // Wait for the refetch so the retry carries the fresh URL;
+              // a broken key or a failed refetch settles on the tile.
+              void Promise.resolve(onUrlExpired())
+                .then(() => setRetryEpoch((epoch) => epoch + 1))
+                .catch(() => setFailed(true))
               return
             }
             setFailed(true)
