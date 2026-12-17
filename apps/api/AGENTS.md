@@ -54,8 +54,13 @@ throws. `supabaseEntries` applies CORS, requires claims, and creates the Supabas
   returns `{ uploadUrl, key }` for a presigned PUT under
   `previews/{userId}/{publicId}/{version}.webp`; `POST /presentations/:id/preview/confirm` takes
   `{ key }` only, verifies the key belongs to the caller's presentation, stores
-  `preview_key`/`preview_hash`, and deletes the replaced object. There is no DELETE preview
+  `preview_key`/`preview_hash`, deletes the replaced object, and returns
+  `{ ok, previewUrl, last_modified }` — the fresh presigned GET URL plus the row's bumped
+  `last_modified`, so clients can adopt both without a refetch. There is no DELETE preview
   endpoint: a presentation always has at least one slide, so a preview is only ever replaced.
+- Preview confirm bumps `last_modified` (the `trg_sync_presentation_metadata` trigger fires on
+  every UPDATE). No consumer may treat `last_modified` as "content changed" — content checks must
+  compare content, never timestamps.
 - `GET /presentations` selects explicit summary columns only — never the `slides` jsonb — and
   maps each row's `preview_key` through `getPreviewUrl(key)` so rows carry `previewUrl` and no
   slide content. Presentation delete also removes its S3 preview object.

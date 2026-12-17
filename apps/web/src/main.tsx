@@ -1,23 +1,12 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { QueryClientProvider } from "@tanstack/react-query"
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools"
 import { RouterProvider } from "@tanstack/react-router"
 import ReactDOM from "react-dom/client"
-import { MINUTE } from "@/constants/constants"
+import { queryClient } from "@/lib/query-client"
 import { ThemeProvider } from "./components/theme-provider"
 import { getRouter } from "./router"
 
 const router = getRouter()
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      // global query client configuration
-      staleTime: MINUTE * 5, // 5 minutes
-      refetchOnWindowFocus: true,
-      refetchOnMount: true,
-      retry: 1,
-    },
-  },
-})
 
 // biome-ignore lint: -- boilerplate
 const rootElement = document.getElementById("app")!

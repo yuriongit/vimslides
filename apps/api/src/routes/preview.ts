@@ -2,7 +2,7 @@ import { Elysia, status } from "elysia"
 import { z } from "zod"
 import type { supabaseEntries } from "../lib/clients/supabase/supabase.client"
 import { supabaseCtx } from "../lib/clients/supabase/supabase-middleware"
-import { createPreviewUploadUrl, deleteAsset } from "../lib/s3"
+import { createPreviewUploadUrl, deleteAsset, getPreviewUrl } from "../lib/s3"
 import { ApiError } from "../middleware/error"
 
 const PublicIdParamsSchema = z.object({
@@ -93,14 +93,17 @@ export const previewRoutes = new Elysia()
       }
       if (!data) return status(404, { error: "Presentation not found" })
 
-      const { error: updateError } = await supabase
+      const { data: updated, error: updateError } = await supabase
         .from("presentations")
         .update({ preview_key: body.key, preview_hash: parsed.hash })
         .eq("public_id", params.id)
         .eq("user_id", jwtClaims.sub)
+        .select("last_modified")
+        .single()
 
       if (updateError)
         throw new ApiError(Number(updateError.code), updateError.message)
+      if (!updated) return status(404, { error: "Presentation not found" })
 
       // The superseded object is immutable garbage now; removal is
       // best-effort and must not fail the confirm.
@@ -115,7 +118,15 @@ export const previewRoutes = new Elysia()
         }
       }
 
-      return { ok: true }
+      // The DB trigger bumps last_modified on every update — confirm
+      // included. Return the bumped value so clients adopt it as their
+      // sync point instead of mistaking their own write for a remote
+      // change; content checks must compare content, never timestamps.
+      return {
+        ok: true,
+        previewUrl: await getPreviewUrl(body.key),
+        last_modified: updated.last_modified,
+      }
     },
     {
       params: PublicIdParamsSchema,

@@ -35,14 +35,22 @@ only from the root. There is no test suite configured.
   `components.json`.
 - `src/lib/preview-thumbnail.ts` — save-time preview pipeline: a 640x360 canvas render of the
   first slide that mirrors `StaticSlideBox` (shared layout constants so the two cannot drift),
-  token colors resolved via `getComputedStyle`, `document.fonts.load()` before drawing, and
-  placeholder rectangles for images that fail to load or would taint the canvas. Uploads via
-  presigned PUT, confirms via the API, gated by
+  token colors resolved via `getComputedStyle`, and `document.fonts.load()` before drawing. All
+  images load first (`Promise.all`), then boxes paint in z-order: CORS-readable images draw their
+  pixels at the DOM's rect, CORS-blocked ones draw a neutral placeholder at that same rect (a
+  plain `<img>` probe exposes the natural size), dead URLs draw nothing (present mode's collapsed
+  img). Uploads via presigned PUT, confirms via the API, gated by
   `SHA-256({ firstSlide, theme, fontFamily, aspect, RENDERER_VERSION })` against the stored
   preview hash, single-flight with latest-wins. Runs after `writeToCloud` resolves; never blocks
-  or fails the save, and nothing else may trigger it.
+  or fails the save, and nothing else may trigger it. On confirm it writes the returned
+  `previewUrl`/`last_modified` into the user's list and single-get caches via the module-level
+  query client, so the dashboard thumbnail swaps in live, mounted or not.
+- `src/lib/query-client.ts` — the app-wide TanStack Query client, module-level so non-React code
+  (the preview pipeline) can write confirmed results straight into the cache.
 - `src/hooks/use-vim-slides.ts` — editor state and key handling (modes, motions, ex commands,
-  undo/redo, local drafts, cloud writes). Changes here affect the core workflow.
+  undo/redo, local drafts, cloud writes). Changes here affect the core workflow. After a preview
+  confirm it adopts the returned `last_modified` as its sync point (and refreshes a dirty deck's
+  registry entry), so the confirm's own bump is never treated as a remote change.
 - `src/lib/clients/` — Eden API client (`api/`) and Supabase client (`supabase/`);
   `src/lib/auth/get-auth-headers.ts` supplies the bearer token for API calls.
 - `src/index.css` — Tailwind v4 tokens, Catppuccin light/dark palettes, and fonts.
@@ -55,9 +63,11 @@ only from the root. There is no test suite configured.
 - API calls go through `api.presentations...` with `getAuthHeaders()`. Keep request/response shapes
   aligned with `apps/api` and `@vss/shared`. The presentations LIST response is a summary shape
   (`PresentationSummary` from `@vss/shared`): metadata plus `previewUrl`, never the `slides` jsonb.
-  Dashboard grid cards render `<img src={previewUrl}>` in a fixed 16:9 container with a shimmer
-  while loading and an identical-size "No preview" state for null or failed URLs (one list refetch
-  if a presigned URL looks expired); the single-presentation GET still returns full slides.
+  Dashboard grid cards render `<img src={previewUrl}>` in a fixed 16:9 container whose state is
+  keyed to the current URL: a card that starts without a preview mounts the image when one arrives,
+  a URL swap shimmers until the new image loads, and null or failed URLs (including expired
+  presigned URLs) show an identical-size "No preview" tile (one list refetch per URL); the
+  single-presentation GET still returns full slides.
 - `_authenticated.tsx` guards routes with `supabase.auth.getSession()` and exposes `user` through
   route context.
 - Edits live in memory (no `localStorage` for presentation data); `:w`/`:wq` confirm the write first

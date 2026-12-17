@@ -1,3 +1,4 @@
+import type { PresentationSummary } from "@vss/shared"
 import {
   getImageRenderedWidth,
   type ImageBox,
@@ -7,6 +8,8 @@ import {
 } from "@/components/services/presentations/canvas/vim-slides.types"
 import { getAuthHeaders } from "@/lib/auth/get-auth-headers"
 import { api } from "@/lib/clients/api/api.client"
+import { supabase } from "@/lib/clients/supabase/supabase.client"
+import { queryClient } from "@/lib/query-client"
 import {
   resolveAdaptiveColor,
   SLIDE_ASPECT,
@@ -31,7 +34,7 @@ import {
 
 /** Bump whenever the renderer's output changes, so existing previews
  * regenerate on their next save. */
-export const RENDERER_VERSION = 1
+export const RENDERER_VERSION = 2
 
 const PREVIEW_WIDTH = 640
 const PREVIEW_HEIGHT = 360
@@ -160,19 +163,84 @@ function wrapText(
 
 // --- drawing ----------------------------------------------------------------
 
+/**
+ * CORS-gated pixel load: `fetch` (not `<img>`) so a missing
+ * Access-Control-Allow-Origin header can never taint the canvas.
+ * `cache: "no-store"` is required: the editor displays this same URL via a
+ * plain `<img>` first, whose non-CORS response lands in the HTTP cache — a
+ * later CORS fetch would hit that entry and fail with net::ERR_FAILED
+ * instead of re-requesting with an Origin header.
+ */
 async function loadImageBitmap(url: string) {
-  // fetch (not <img>) so a missing CORS header can never taint the canvas;
-  // failures become placeholder rectangles instead of broken thumbnails.
-  const res = await fetch(url, { mode: "cors" })
+  const res = await fetch(url, { mode: "cors", cache: "no-store" })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return await createImageBitmap(await res.blob())
 }
 
-function drawPlaceholderImage(ctx: CanvasRenderingContext2D, box: ImageBox) {
+/**
+ * Size probe for images the canvas cannot read: a plain `<img>` loads
+ * cross-origin images fine (the browser only blocks pixel read-back), and
+ * `naturalWidth`/`naturalHeight` are element properties, not canvas reads —
+ * so the exact rect the DOM's `height: auto` renders stays knowable.
+ */
+function probeImageSize(
+  url: string,
+): Promise<{ width: number; height: number }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        resolve({ width: img.naturalWidth, height: img.naturalHeight })
+      } else {
+        reject(new Error("Image has no natural size"))
+      }
+    }
+    img.onerror = () => reject(new Error("Image failed to load"))
+    img.src = url
+  })
+}
+
+/**
+ * A slide image, prepared for drawing:
+ * - `bitmap` — CORS allowed the read; draw the pixels at the rect the DOM
+ *   shows (`height: auto`, so the height comes from the natural aspect).
+ * - `rect` — CORS blocked the read but the image is alive; a neutral
+ *   placeholder fills exactly the rect the DOM shows.
+ * - `dead` — the URL does not load at all; present mode renders that as a
+ *   collapsed 0x0 img, so nothing is drawn.
+ */
+type PreparedImage =
+  | { kind: "bitmap"; bitmap: ImageBitmap; width: number }
+  | { kind: "rect"; width: number; height: number }
+  | { kind: "dead" }
+
+async function prepareImage(box: ImageBox): Promise<PreparedImage> {
   const width = getImageRenderedWidth(box)
-  const height = box.height ?? width * 0.625
-  ctx.fillStyle = resolveCssColor("var(--muted)") ?? "#e4e4e7"
-  ctx.fillRect(box.x, box.y, width, height)
+  let readError: unknown = null
+  try {
+    return { kind: "bitmap", bitmap: await loadImageBitmap(box.src), width }
+  } catch (err) {
+    // Not CORS-readable (or dead): fall through to the size probe.
+    readError = err
+  }
+  try {
+    const natural = await probeImageSize(box.src)
+    console.warn(
+      `Preview: image is not CORS-readable; drawing a placeholder at its rendered rect (${box.src})`,
+      readError,
+    )
+    return {
+      kind: "rect",
+      width,
+      height: (width * natural.height) / natural.width,
+    }
+  } catch (err) {
+    console.warn(
+      `Preview: image failed to load; drawing nothing, like present mode (${box.src})`,
+      err,
+    )
+    return { kind: "dead" }
+  }
 }
 
 async function drawTextBox(ctx: CanvasRenderingContext2D, box: TextBox) {
@@ -187,7 +255,7 @@ async function drawTextBox(ctx: CanvasRenderingContext2D, box: TextBox) {
   const lines = wrapText(ctx, box.text, contentWidth)
   const blockWidth = Math.max(...lines.map((line) => line.width), 1)
 
-  ctx.textBaseline = "top"
+  ctx.textBaseline = "alphabetic"
   ctx.textAlign = box.align ?? "left"
   const left = box.x + TEXT_BOX_PADDING_X
   const anchorX =
@@ -196,10 +264,18 @@ async function drawTextBox(ctx: CanvasRenderingContext2D, box: TextBox) {
       : box.align === "right"
         ? left + blockWidth
         : left
+  // CSS line-box model, so ink lands exactly where the DOM puts it: the
+  // font box (ascent+descent) is centered in the line box via
+  // half-leading, and the baseline sits `ascent` below the font box top.
+  const metrics = ctx.measureText("M")
+  const ascent = metrics.fontBoundingBoxAscent || box.fontSize * 0.8
+  const descent = metrics.fontBoundingBoxDescent || box.fontSize * 0.25
   const lineHeight = box.fontSize * TEXT_BOX_LINE_HEIGHT
+  const halfLeading = (lineHeight - (ascent + descent)) / 2
   lines.forEach((line, i) => {
-    const y = box.y + TEXT_BOX_PADDING_Y + i * lineHeight
-    if (line.text !== "") ctx.fillText(line.text, anchorX, y)
+    const baseline =
+      box.y + TEXT_BOX_PADDING_Y + i * lineHeight + halfLeading + ascent
+    if (line.text !== "") ctx.fillText(line.text, anchorX, baseline)
   })
 }
 
@@ -215,11 +291,22 @@ async function drawSlideThumbnail(slide: Slide): Promise<Blob> {
   ctx.fillRect(0, 0, SLIDE_LOGICAL_WIDTH, SLIDE_LOGICAL_HEIGHT)
 
   const boxes = [...slide.boxes].sort((a, b) => a.zIndex - b.zIndex)
+  // Every image loads before anything draws: each box then paints at its
+  // own z position in one pass, matching the DOM's paint order, and a slow
+  // image cannot stall the boxes behind it.
+  const images = new Map<string, PreparedImage>()
+  await Promise.all(
+    boxes.filter(isImageBox).map(async (box) => {
+      images.set(box.id, await prepareImage(box))
+    }),
+  )
+
   for (const box of boxes) {
     if (isImageBox(box)) {
-      try {
-        const bitmap = await loadImageBitmap(box.src)
-        const width = getImageRenderedWidth(box)
+      const prepared = images.get(box.id)
+      // `dead` draws nothing, exactly like present mode's collapsed img.
+      if (prepared?.kind === "bitmap") {
+        const { bitmap, width } = prepared
         ctx.drawImage(
           bitmap,
           box.x,
@@ -228,12 +315,9 @@ async function drawSlideThumbnail(slide: Slide): Promise<Blob> {
           (width * bitmap.height) / bitmap.width,
         )
         bitmap.close()
-      } catch (err) {
-        console.warn(
-          `Preview: image failed to load, drawing placeholder (${box.src})`,
-          err,
-        )
-        drawPlaceholderImage(ctx, box)
+      } else if (prepared?.kind === "rect") {
+        ctx.fillStyle = resolveCssColor("var(--muted)") ?? "#e4e4e7"
+        ctx.fillRect(box.x, box.y, prepared.width, prepared.height)
       }
     } else {
       await drawTextBox(ctx, box)
@@ -265,7 +349,7 @@ export interface PreviewRequest {
   slides: Slide[]
   /** Hash of the last successful preview; null means never generated. */
   currentHash: string | null
-  onStored: (hash: string) => void
+  onStored: (result: { hash: string; lastModified: string }) => void
 }
 
 /**
@@ -353,13 +437,66 @@ async function generateOnce({
   })
   if (!put.ok) throw new Error(`Preview upload failed: HTTP ${put.status}`)
 
-  const { error: confirmError } = await api
+  const { data: confirmed, error: confirmError } = await api
     .presentations({ id: presentationId })
-    .preview.confirm.post(
-      { key: upload.key },
-      { headers: await getAuthHeaders() },
-    )
-  if (confirmError) throw new Error("Preview confirm failed")
+    .preview.confirm.post({ key: upload.key }, { headers })
+  if (confirmError || !confirmed) throw new Error("Preview confirm failed")
 
-  onStored(hash)
+  // The confirm bumped the row's last_modified (the DB trigger fires on
+  // every update) and stored the new preview. Carry both into the client
+  // caches so the dashboard card swaps its thumbnail live — mounted or
+  // not — and nothing downstream mistakes our own bump for a remote
+  // change. Best-effort: a signed-out session just skips it.
+  storeConfirmedPreview({
+    userId: await currentUserId(),
+    presentationId,
+    previewUrl: confirmed.previewUrl,
+    lastModified: confirmed.last_modified,
+    hash,
+  })
+  onStored({ hash, lastModified: confirmed.last_modified })
+}
+
+async function currentUserId(): Promise<string | null> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession()
+  return session?.user.id ?? null
+}
+
+function storeConfirmedPreview({
+  userId,
+  presentationId,
+  previewUrl,
+  lastModified,
+  hash,
+}: {
+  userId: string | null
+  presentationId: string
+  previewUrl: string
+  lastModified: string
+  hash: string
+}) {
+  if (!userId) {
+    console.warn("Preview confirmed without a session; skipping cache updates")
+    return
+  }
+  // Dashboard list rows: the new presigned URL plus the confirm's bump.
+  queryClient.setQueriesData<PresentationSummary[]>(
+    { queryKey: ["presentations", userId] },
+    (rows) =>
+      rows?.map((row) =>
+        row.public_id === presentationId
+          ? { ...row, previewUrl, last_modified: lastModified }
+          : row,
+      ),
+  )
+  // The editor's single-get baseline: same treatment for the stored hash,
+  // so a fresh editor session seeds the post-confirm state.
+  queryClient.setQueriesData<{
+    preview_hash: string | null
+    last_modified: string
+  }>({ queryKey: ["presentation", userId, presentationId] }, (old) =>
+    old ? { ...old, preview_hash: hash, last_modified: lastModified } : old,
+  )
 }

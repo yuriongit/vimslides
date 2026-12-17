@@ -61,15 +61,23 @@ drawn client-side in the list, and the list endpoint never returns slide JSON.
 - Generated in the browser at save time only (`:w`/`:wq`/`:x`/`ZZ` — the one `writeToCloud` path):
   a 640x360 WebP canvas render of slide 1, uploaded via a presigned PUT to
   `previews/{userId}/{presentationId}/{version}.webp` (version = preview hash), then confirmed so
-  the API stores `preview_key`/`preview_hash` and deletes the replaced object. The API does no
-  image processing; `GET /presentations` returns presigned GET URLs (`previewUrl`) instead.
+  the API stores `preview_key`/`preview_hash` and deletes the replaced object. The confirm response
+  carries the fresh presigned `previewUrl` and the row's bumped `last_modified`; the client writes
+  both into its list/single-get caches, so the dashboard card swaps thumbnails live without a
+  reload and never mistakes its own confirm for a remote change. The API does no image processing;
+  `GET /presentations` returns presigned GET URLs (`previewUrl`) instead.
 - Generation is hash-gated (first slide + active theme + font + aspect + `RENDERER_VERSION`), so
   unchanged first slides skip the draw/upload, and a failed generation never fails the save. Images
-  that fail to load (or would taint the canvas) draw a placeholder rectangle instead.
+  load before anything draws (paint order = box z-order). A CORS-readable image draws its pixels at
+  the DOM's rect (height from the natural aspect, like `height: auto`); an image the canvas cannot
+  read draws a neutral placeholder at that same rect (probed via a plain `<img>`'s natural size); a
+  dead URL draws nothing, matching present mode's collapsed img.
 - Env vars: existing `S3_*`/`AWS_*` set plus optional `S3_PREVIEW_UPLOAD_EXPIRY_SECONDS`
   (default 300) and `S3_PREVIEW_GET_EXPIRY_SECONDS` (default 3600). Production bucket, CORS for
   the web origins, and IAM scoped to the `previews/` prefix are provisioned manually — report and
-  propose, never create from the repo.
+  propose, never create from the repo. Bucket CORS must allow GET and HEAD (not just PUT) from the
+  web origins: slide images live in the same bucket and the thumbnail generator fetches them
+  cross-origin.
 
 ## Generated files
 

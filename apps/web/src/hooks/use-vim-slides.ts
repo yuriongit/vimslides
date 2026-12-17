@@ -14,6 +14,7 @@ import {
   type VimMode,
 } from "@/components/services/presentations/canvas/vim-slides.types"
 import {
+  getPresentationDirtyMeta,
   setPresentationConflict,
   setPresentationDirty,
 } from "@/hooks/use-dirty-presentations"
@@ -973,8 +974,18 @@ export function useVimSlides({
             presentationId,
             slides: snapshot,
             currentHash: previewHashRef.current,
-            onStored: (hash) => {
+            onStored: ({ hash, lastModified }) => {
               previewHashRef.current = hash
+              // The confirm bumped cloud's last_modified (the DB trigger
+              // fires on every update). Adopt it as the sync point — and
+              // refresh a dirty deck's registry entry — so our own bump
+              // is never mistaken for a remote change.
+              setSyncedLastModified(lastModified)
+              if (getPresentationDirtyMeta(presentationId)) {
+                setPresentationDirty(presentationId, true, {
+                  lastModified,
+                })
+              }
             },
           })
         }
@@ -989,6 +1000,7 @@ export function useVimSlides({
       lastSavedSnapshot,
       onCloudWrite,
       presentationId,
+      setSyncedLastModified,
       showStatus,
     ],
   )
