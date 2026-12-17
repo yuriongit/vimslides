@@ -40,6 +40,10 @@ throws. `supabaseEntries` applies CORS, requires claims, and creates the Supabas
 
 - `src/routes/presentations.ts` — all presentation endpoints and local slide Zod schemas.
 - `src/routes/preview.ts` — presentation preview presign/confirm endpoints.
+- `src/routes/profile.ts` — the signed-in user's names: `GET /profile` (null names without a
+  row), `POST /profile/onboarding` and `PUT /profile` (shared-schema-validated upserts of the
+  caller's row — both are upserts because a user may have no row yet). Every handler derives
+  the user from `jwtClaims.sub` and scopes queries by it; RLS is defense in depth.
 - `src/routes/mirrors.ts` — `POST /mirrors/resolve`: statuses and presigned URLs for a list of
   image URLs (used by the editor to poll pending mirrors and refresh expired ones).
 - `src/middleware/error.ts` — `ApiError`, validation → 422, not found → 404, fallback → 500.

@@ -124,6 +124,36 @@ no backfill/cron: existing decks pick up mirrors on their next save.
   egress restrictions (an allow-list of DNS/IP destinations) are recommended. Report and propose,
   never create from the repo.
 
+## User profiles and names
+
+`public.profiles` holds the signed-in user's first and last name: `user_id` (pk, referencing
+`auth.users` on delete cascade), `first_name`/`last_name` (not null, 1-50 chars, trimmed), and
+timestamps with an updated-at trigger. RLS allows `authenticated` select/insert/update of the
+caller's own row only; no delete policy and nothing for `anon`. A row exists only once the user
+has set names — no signup trigger, no backfill; a missing row means "no names yet" and reads as
+null names.
+
+- Validation lives in `@vss/shared` (`profile.schemas.ts`): NFC-normalize, trim, collapse
+  inner whitespace runs, 1-50 chars, must start with a Unicode letter, and only letters,
+  combining marks, spaces, hyphens, periods, and straight/curly apostrophes after it. The DB
+  check constraints only cover length and trimming — Postgres can't do Unicode classes.
+- API endpoints (all authenticated, user id always from the session): `GET /profile` (null
+  names for a missing row), `POST /profile/onboarding` and `PUT /profile` (both validated by
+  the shared schema and both upserts — existing users may have no row), scoped by
+  `.eq("user_id", jwtClaims.sub)` with RLS as defense in depth.
+- Onboarding: the sign-up form collects both names (required, inline errors, autocomplete
+  `given-name`/`family-name`). When sign-up yields a session immediately, the names submit
+  right away; with email confirmation required they are stashed and submitted on the first
+  authenticated load. Existing users are never forced through onboarding.
+- Display: wherever the app showed the generic "My account" label (sidebar footer, navbar
+  user dropdown), the full name replaces it when set — truncated with an ellipsis and a
+  title tooltip, with "My account" kept as the fallback for users without names (never
+  null/undefined/empty). Sidebar initials derive from the first name when present.
+- The settings page has an Account section: prefilled names, the same validation, save
+  disabled until valid and changed, and its own feedback; on success the profile query cache
+  is written directly so the sidebar and dashboard update immediately, without a reload.
+  Email, password, avatar, and account deletion are future additions to that section.
+
 ## Generated files
 
 Do not hand-edit generated files:

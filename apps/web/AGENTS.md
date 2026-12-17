@@ -64,6 +64,15 @@ only from the root. There is no test suite configured.
   registry entry), so the confirm's own bump is never treated as a remote change.
 - `src/lib/clients/` — Eden API client (`api/`) and Supabase client (`supabase/`);
   `src/lib/auth/get-auth-headers.ts` supplies the bearer token for API calls.
+- `src/hooks/use-profile.ts` — the user-scoped profile query (`GET /profile`) plus
+  `profileFullName`, the "First Last" display helper (null without names, so callers keep
+  their fallback label — never null/undefined/empty rendered).
+- `src/hooks/use-name-fields.ts` — controlled first/last-name field state with per-field
+  validation from the shared schema, shared by the sign-up form and the settings Account
+  section (inline errors, autocomplete `given-name`/`family-name`).
+- `src/lib/pending-profile-names.ts` — the sign-up → first-sign-in handoff for names when
+  email confirmation delays the session: sign-up stashes the validated names; the
+  authenticated layout submits them once (onboarding upsert) and clears the stash.
 - `src/index.css` — Tailwind v4 tokens, Catppuccin light/dark palettes, and fonts.
 - `src/routeTree.gen.ts` — generated; do not edit.
 
@@ -84,7 +93,15 @@ only from the root. There is no test suite configured.
   failure episode — a fresh URL gets a second chance, a broken preview settles);
   the single-presentation GET still returns full slides.
 - `_authenticated.tsx` guards routes with `supabase.auth.getSession()` and exposes `user` through
-  route context.
+  route context. On mount it also consumes any pending onboarding names (see
+  `src/lib/pending-profile-names.ts`): one authenticated onboarding upsert, then the stash is
+  cleared — new sign-ups get their profile row at first sign-in, existing users never see a
+  gate.
+- Account display: the sidebar footer and navbar user dropdown show the profile full name when
+  set (truncate + `title` tooltip for long names; the sidebar initial comes from the first
+  name) and keep their existing "My account" label as the fallback when no profile row exists.
+  The settings Account section writes the profile query cache directly on save, so the sidebar
+  and navbar update immediately without a reload.
 - Edits live in memory (no `localStorage` for presentation data); `:w`/`:wq` confirm the write first
   (W/Esc keys; `:w!`/`:wq!` skip the confirmation — the setting that disables it will plug into
   `handleCloudWrite`), clear Dirty, and error with E37 when the buffer matches cloud — bang never
