@@ -145,35 +145,46 @@ export interface ResolvedTarget {
  * dev-only flag) validation is skipped but resolution still happens so the
  * connection can be pinned.
  */
+/**
+ * WHATWG URLs keep IPv6 literals bracketed in `hostname`; node's isIP and
+ * DNS want the bare form.
+ */
+function bareHostname(hostname: string): string {
+  return hostname.startsWith("[") && hostname.endsWith("]")
+    ? hostname.slice(1, -1)
+    : hostname
+}
+
 export async function resolveValidatedTarget(
   hostname: string,
   allowPrivate: boolean,
 ): Promise<ResolvedTarget> {
-  if (isIP(hostname) !== 0) {
-    if (!allowPrivate && isBlockedAddress(hostname)) {
-      throw new BlockedAddressError(hostname)
+  const bare = bareHostname(hostname)
+  if (isIP(bare) !== 0) {
+    if (!allowPrivate && isBlockedAddress(bare)) {
+      throw new BlockedAddressError(bare)
     }
-    return { address: hostname }
+    return { address: bare }
   }
 
   let results: Array<{ address: string }>
   try {
-    results = await lookup(hostname, { all: true })
+    results = await lookup(bare, { all: true })
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code
     if (code === "ENOTFOUND" || code === "EAI_NODATA" || code === "ENODATA") {
-      throw new DnsNotFoundError(hostname)
+      throw new DnsNotFoundError(bare)
     }
     throw err
   }
-  if (results.length === 0) throw new DnsNotFoundError(hostname)
+  if (results.length === 0) throw new DnsNotFoundError(bare)
   if (!allowPrivate) {
     for (const { address } of results) {
       if (isBlockedAddress(address)) throw new BlockedAddressError(address)
     }
   }
   const address = results[0]?.address
-  if (!address) throw new DnsNotFoundError(hostname)
+  if (!address) throw new DnsNotFoundError(bare)
   return { address }
 }
 

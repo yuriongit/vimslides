@@ -74,7 +74,9 @@ throws. `supabaseEntries` applies CORS, requires claims, and creates the Supabas
 - Mirror objects are stored verbatim under `mirrors/{sha256(normalized url)}.{ext}` (extension
   from the sniffed type, never the URL) with a server-chosen Content-Type and
   `Content-Disposition: attachment`. The fetcher never decodes, resizes, or parses image bytes;
-  see the root AGENTS.md for the full SSRF/limits contract. `MIRROR_ALLOW_PRIVATE_HOSTS`
+  a declared Content-Length is a hint, never a terminator — reading past it is rejected as a
+  lie, stopping short of it retries as truncation; see the root AGENTS.md for the full
+  SSRF/limits contract. `MIRROR_ALLOW_PRIVATE_HOSTS`
   bypasses the private-address and port checks for local fixtures only — the app refuses to
   start when it is enabled in production (`NODE_ENV=production`).
 - Preview endpoints (`src/routes/preview.ts`): `POST /presentations/:id/preview/upload-url`

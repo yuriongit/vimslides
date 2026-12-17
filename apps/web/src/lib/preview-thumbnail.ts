@@ -35,7 +35,7 @@ import { type MirrorMap, resolveImageUrl } from "@/lib/slide-mirrors"
 
 /** Bump whenever the renderer's output changes, so existing previews
  * regenerate on their next save. */
-export const RENDERER_VERSION = 3
+export const RENDERER_VERSION = 4
 
 const PREVIEW_WIDTH = 640
 const PREVIEW_HEIGHT = 360
@@ -226,16 +226,6 @@ function wrapText(
 
 // --- drawing ----------------------------------------------------------------
 
-/** Anything `ctx.drawImage` accepts, with a readable natural size. */
-type Drawable = ImageBitmap | HTMLImageElement
-
-function drawableSize(drawable: Drawable): { width: number; height: number } {
-  if (drawable instanceof HTMLImageElement) {
-    return { width: drawable.naturalWidth, height: drawable.naturalHeight }
-  }
-  return { width: drawable.width, height: drawable.height }
-}
-
 /**
  * CORS-gated pixel load: `fetch` (not `<img>`) so a missing
  * Access-Control-Allow-Origin header can never taint the canvas.
@@ -244,43 +234,59 @@ function drawableSize(drawable: Drawable): { width: number; height: number } {
  * later CORS fetch would hit that entry and fail with net::ERR_FAILED
  * instead of re-requesting with an Origin header.
  */
-async function loadImageDrawable(url: string): Promise<Drawable> {
+async function loadImageDrawable(
+  url: string,
+): Promise<
+  | { kind: "raster"; drawable: ImageBitmap }
+  | { kind: "element"; drawable: HTMLImageElement }
+> {
   const res = await fetch(url, { mode: "cors", cache: "no-store" })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const blob = await res.blob()
   try {
-    return await createImageBitmap(blob)
+    return { kind: "raster", drawable: await createImageBitmap(blob) }
   } catch {
     // SVGs (and rare decode quirks): an <img> decode works where
     // createImageBitmap cannot; crossOrigin keeps the canvas untainted.
     // Mirror URLs are displayed with crossOrigin too, so the HTTP cache
     // entry is CORS-safe to reuse here.
-    return await new Promise<HTMLImageElement>((resolve, reject) => {
-      const img = new Image()
-      img.crossOrigin = "anonymous"
-      img.onload = () => resolve(img)
-      img.onerror = () => reject(new Error("Image failed to decode"))
-      img.src = url
-    })
+    return await new Promise<{ kind: "element"; drawable: HTMLImageElement }>(
+      (resolve, reject) => {
+        const img = new Image()
+        img.crossOrigin = "anonymous"
+        img.onload = () => resolve({ kind: "element", drawable: img })
+        img.onerror = () => reject(new Error("Image failed to decode"))
+        img.src = url
+      },
+    )
   }
 }
 
 /**
  * Size probe for images the canvas cannot read: a plain `<img>` loads
- * cross-origin images fine (the browser only blocks pixel read-back), and
- * `naturalWidth`/`naturalHeight` are element properties, not canvas reads —
- * so the exact rect the DOM's `height: auto` renders stays knowable.
+ * cross-origin images fine (the browser only blocks pixel read-back).
+ * Instead of naturalWidth ratio math, the probe measures the RENDERED
+ * rect of an offscreen img at the box's rendered width with height:auto —
+ * the exact CSS replaced-element rule the DOM applies, so ratio-less
+ * images (dimensionless SVGs, whose natural 300x150 is a default object
+ * size, not an aspect) come out at the same height the DOM shows.
  */
-function probeImageSize(
-  url: string,
-): Promise<{ width: number; height: number }> {
+function probeRenderedHeight(url: string, width: number): Promise<number> {
   return new Promise((resolve, reject) => {
     const img = new Image()
     img.onload = () => {
-      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-        resolve({ width: img.naturalWidth, height: img.naturalHeight })
-      } else {
-        reject(new Error("Image has no natural size"))
+      img.style.position = "fixed"
+      img.style.left = "-99999px"
+      img.style.top = "0px"
+      img.style.width = `${width}px`
+      img.style.height = "auto"
+      document.body.append(img)
+      try {
+        const height = img.getBoundingClientRect().height
+        if (height > 0) resolve(height)
+        else reject(new Error("Image renders no height"))
+      } finally {
+        img.remove()
       }
     }
     img.onerror = () => reject(new Error("Image failed to load"))
@@ -298,9 +304,31 @@ function probeImageSize(
  *   collapsed 0x0 img, so nothing is drawn.
  */
 type PreparedImage =
-  | { kind: "bitmap"; drawable: Drawable; width: number; height: number }
+  | {
+      kind: "bitmap"
+      drawable: ImageBitmap | HTMLImageElement
+      width: number
+      height: number
+    }
   | { kind: "rect"; width: number; height: number }
   | { kind: "dead" }
+
+/** Offscreen rendered-height measurement for element drawables (SVGs):
+ * the same CSS rule the DOM applies, so ratio-less images match. */
+function renderedHeightOf(drawable: HTMLImageElement, width: number): number {
+  const img = drawable
+  img.style.position = "fixed"
+  img.style.left = "-99999px"
+  img.style.top = "0px"
+  img.style.width = `${width}px`
+  img.style.height = "auto"
+  document.body.append(img)
+  try {
+    return img.getBoundingClientRect().height
+  } finally {
+    img.remove()
+  }
+}
 
 async function prepareImage(
   box: ImageBox,
@@ -310,33 +338,38 @@ async function prepareImage(
   const src = resolveImageUrl(box.src, mirrors)
   let readError: unknown = null
   try {
-    const drawable = await loadImageDrawable(src)
-    const { width: naturalWidth, height: naturalHeight } =
-      drawableSize(drawable)
-    if (naturalWidth > 0 && naturalHeight > 0) {
-      return {
-        kind: "bitmap",
-        drawable,
-        width,
-        height: (width * naturalHeight) / naturalWidth,
+    const loaded = await loadImageDrawable(src)
+    if (loaded.kind === "raster") {
+      const { drawable } = loaded
+      if (drawable.width > 0 && drawable.height > 0) {
+        return {
+          kind: "bitmap",
+          drawable,
+          width,
+          height: (width * drawable.height) / drawable.width,
+        }
       }
+      throw new Error("Image has no natural size")
     }
-    throw new Error("Image has no natural size")
+    // Element drawable (SVG): measure the rendered rect instead of natural
+    // ratio math — a dimensionless SVG's natural 300x150 is a default
+    // object size, and the DOM renders it at the default object HEIGHT.
+    const height = renderedHeightOf(loaded.drawable, width)
+    if (height > 0) {
+      return { kind: "bitmap", drawable: loaded.drawable, width, height }
+    }
+    throw new Error("Image renders no height")
   } catch (err) {
     // Not CORS-readable (or dead): fall through to the size probe.
     readError = err
   }
   try {
-    const natural = await probeImageSize(box.src)
+    const height = await probeRenderedHeight(box.src, width)
     console.warn(
       `Preview: image is not CORS-readable; drawing a placeholder at its rendered rect (${box.src})`,
       readError,
     )
-    return {
-      kind: "rect",
-      width,
-      height: (width * natural.height) / natural.width,
-    }
+    return { kind: "rect", width, height }
   } catch (err) {
     console.warn(
       `Preview: image failed to load; drawing nothing, like present mode (${box.src})`,

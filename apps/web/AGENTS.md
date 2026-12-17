@@ -38,8 +38,10 @@ only from the root. There is no test suite configured.
   token colors resolved via `getComputedStyle`, and `document.fonts.load()` before drawing. All
   images load first (`Promise.all`), then boxes paint in z-order: images resolve through the
   mirror map first (`fetch` + `createImageBitmap`, falling back to a CORS `<img>` for SVGs) and
-  draw their pixels at the DOM's rect when readable; unreadable ones draw a neutral placeholder at
-  that same rect (a plain `<img>` probe exposes the natural size); dead URLs draw nothing
+  draw their pixels at the DOM's rect when readable — heights come from an offscreen `<img>`
+  rendered-height measurement (the exact CSS replaced-element rule, so dimensionless SVGs match
+  the DOM's default object height); unreadable ones draw a neutral placeholder at
+  that same rect; dead URLs draw nothing
   (present mode's collapsed img). Uploads via presigned PUT, confirms via the API, gated by
   `SHA-256({ firstSlide, mirrorState, theme, fontFamily, aspect, RENDERER_VERSION })` against the
   stored preview hash, single-flight with latest-wins. Runs after `writeToCloud` resolves; never

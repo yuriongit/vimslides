@@ -69,13 +69,13 @@ drawn client-side in the list, and the list endpoint never returns slide JSON.
 - Generation is hash-gated (first slide + active theme + font + aspect + first-slide mirror
   state + `RENDERER_VERSION`), so unchanged first slides skip the draw/upload, and a failed
   generation never fails the save. Images load before anything draws (paint order = box
-  z-order). A CORS-readable image draws its pixels at the DOM's rect (height from the natural
-  aspect, like `height: auto`); an image the canvas cannot read draws a neutral placeholder
-  at that same rect (probed via a plain `<img>`'s natural size); a dead URL draws nothing,
-  matching present mode's collapsed img. With mirrors (below) most external images become
-  CORS-readable and render as real pixels; placeholders remain only for failed mirrors.
-  Generation waits up to ~10s for pending first-slide mirrors before drawing with whatever
-  is ready.
+  z-order). A CORS-readable image draws its pixels at the DOM's rect — heights for element
+  drawables and placeholders come from an offscreen `<img>` rendered-height measurement (the
+  exact CSS rule), so ratio-less images like dimensionless SVGs match the DOM's default object
+  height; a dead URL draws nothing, matching present mode's collapsed img. With mirrors (below)
+  most external images become CORS-readable and render as real pixels; placeholders remain only
+  for failed mirrors. Generation waits up to ~10s for pending first-slide mirrors before
+  drawing with whatever is ready.
 - Env vars: existing `S3_*`/`AWS_*` set plus optional `S3_PREVIEW_UPLOAD_EXPIRY_SECONDS`
   (default 300) and `S3_PREVIEW_GET_EXPIRY_SECONDS` (default 3600). Production bucket, CORS for
   the web origins, and IAM scoped to the `previews/` prefix are provisioned manually — report and

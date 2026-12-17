@@ -90,8 +90,12 @@ function readHop(
           host: address,
           port,
           // SNI + certificate identity stay on the original hostname; only
-          // the TCP destination is pinned to the validated IP.
-          servername: url.hostname,
+          // the TCP destination is pinned to the validated IP. IPv6
+          // literals lose their brackets here (node wants the bare form,
+          // and IP literals never carry SNI anyway).
+          servername: url.hostname.startsWith("[")
+            ? url.hostname.slice(1, -1)
+            : url.hostname,
         })
       : netConnect({ host: address, port })
 
