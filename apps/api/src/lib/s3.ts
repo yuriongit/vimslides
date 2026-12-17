@@ -87,6 +87,42 @@ export async function getPreviewUrl(key: string) {
   })
 }
 
+/**
+ * Mirrored slide images: stored verbatim under `mirrors/`, always with a
+ * server-chosen Content-Type and `Content-Disposition: attachment` (they
+ * are third-party bytes), cacheable for a week — a URL's mirror is fetched
+ * once, so the bytes are effectively immutable.
+ */
+export async function putMirrorObject(params: {
+  key: string
+  contentType: string
+  body: Uint8Array
+}) {
+  await s3.send(
+    new PutObjectCommand({
+      // biome-ignore lint/style/noNonNullAssertion: S3_BUCKET is required at startup
+      Bucket: process.env.S3_BUCKET!,
+      Key: params.key,
+      ContentType: params.contentType,
+      ContentDisposition: "attachment",
+      CacheControl: "public, max-age=604800",
+      Body: params.body,
+    }),
+  )
+}
+
+/** Presigned GET for a mirrored object; default expiry 7 days. */
+export async function getMirrorUrl(key: string) {
+  const command = new GetObjectCommand({
+    // biome-ignore lint/style/noNonNullAssertion: S3_BUCKET is required at startup
+    Bucket: process.env.S3_BUCKET!,
+    Key: key,
+  })
+  return getSignedUrl(s3, command, {
+    expiresIn: expirySeconds(process.env.S3_MIRROR_GET_EXPIRY_SECONDS, 604800),
+  })
+}
+
 /** Loud startup probe: a broken bucket must be obvious, not per-request noise. */
 export async function checkBucketAccess() {
   try {

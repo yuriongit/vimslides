@@ -7,6 +7,7 @@ import { Elysia, status } from "elysia"
 import { z } from "zod"
 import type { supabaseEntries } from "../lib/clients/supabase/supabase.client"
 import { supabaseCtx } from "../lib/clients/supabase/supabase-middleware"
+import { enqueueMirrorFetches, readyMirrorMap } from "../lib/mirrors/service"
 import { createAssetUploadUrl, deleteAsset, getPreviewUrl } from "../lib/s3"
 import { ApiError } from "../middleware/error"
 import type { Json } from "../types/database.types"
@@ -140,7 +141,14 @@ export const presentationRoutes = new Elysia()
       }
       if (!data) return status(404, { error: "Presentation not found" })
 
-      return data
+      // Ready mirrors for this deck's image srcs; renderers fall back to
+      // the original URL for anything absent (pending, failed, not ours).
+      const mirrors = await readyMirrorMap(
+        data.slides as unknown as ReadonlyArray<{
+          boxes?: ReadonlyArray<Record<string, unknown>>
+        }>,
+      )
+      return { ...data, mirrors }
     },
     { params: PublicIdParamsSchema },
   )
@@ -165,6 +173,18 @@ export const presentationRoutes = new Elysia()
         throw new ApiError(Number(error.code), error.message)
       }
       if (!data) return status(404, { error: "Presentation not found" })
+
+      // Fire-and-forget: mirror new external image URLs in the background.
+      // The save response never waits for it, and a failed fetch only
+      // marks the mirror row — never the save.
+      if (body.slides !== undefined) {
+        enqueueMirrorFetches(
+          body.slides as unknown as ReadonlyArray<{
+            boxes?: ReadonlyArray<Record<string, unknown>>
+          }>,
+          jwtClaims.sub,
+        )
+      }
 
       return data
     },
