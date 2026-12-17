@@ -18,6 +18,10 @@ Keep it free of React, browser APIs, and app-specific logic.
 - `PresentationSummary` (presentations schemas) is the list-row shape: presentation metadata plus
   a presigned `previewUrl`, never the `slides` jsonb. The full `Presentation` stays the
   single-get/import shape; do not merge the two.
+- Slide image mirrors are deliberately NOT modeled here: the `mirrors` map on the single-get
+  response and the `POST /mirrors/resolve` body are API-response/request shapes typed by Eden on
+  the web side, and the `mirrors` DB table is service-role-only (never client-facing), so no
+  shared schema or type exists for them.
 - `src/types/database.types.ts` is generated. Keep it in sync with
   `apps/api/src/types/database.types.ts`; do not hand-edit either copy.
 - There is no build step: apps consume the TypeScript source directly through `workspace:*`, so

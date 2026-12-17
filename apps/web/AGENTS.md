@@ -36,15 +36,24 @@ only from the root. There is no test suite configured.
 - `src/lib/preview-thumbnail.ts` — save-time preview pipeline: a 640x360 canvas render of the
   first slide that mirrors `StaticSlideBox` (shared layout constants so the two cannot drift),
   token colors resolved via `getComputedStyle`, and `document.fonts.load()` before drawing. All
-  images load first (`Promise.all`), then boxes paint in z-order: CORS-readable images draw their
-  pixels at the DOM's rect, CORS-blocked ones draw a neutral placeholder at that same rect (a
-  plain `<img>` probe exposes the natural size), dead URLs draw nothing (present mode's collapsed
-  img). Uploads via presigned PUT, confirms via the API, gated by
-  `SHA-256({ firstSlide, theme, fontFamily, aspect, RENDERER_VERSION })` against the stored
-  preview hash, single-flight with latest-wins. Runs after `writeToCloud` resolves; never blocks
-  or fails the save, and nothing else may trigger it. On confirm it writes the returned
-  `previewUrl`/`last_modified` into the user's list and single-get caches via the module-level
-  query client, so the dashboard thumbnail swaps in live, mounted or not.
+  images load first (`Promise.all`), then boxes paint in z-order: images resolve through the
+  mirror map first (`fetch` + `createImageBitmap`, falling back to a CORS `<img>` for SVGs) and
+  draw their pixels at the DOM's rect when readable; unreadable ones draw a neutral placeholder at
+  that same rect (a plain `<img>` probe exposes the natural size); dead URLs draw nothing
+  (present mode's collapsed img). Uploads via presigned PUT, confirms via the API, gated by
+  `SHA-256({ firstSlide, mirrorState, theme, fontFamily, aspect, RENDERER_VERSION })` against the
+  stored preview hash, single-flight with latest-wins. Runs after `writeToCloud` resolves; never
+  blocks or fails the save, and nothing else may trigger it. If first-slide mirrors are still
+  pending, it polls `POST /mirrors/resolve` for up to ~10s before drawing with whatever is ready.
+  On confirm it writes the returned `previewUrl`/`last_modified` into the user's list and
+  single-get caches via the module-level query client, so the dashboard thumbnail swaps in live,
+  mounted or not.
+- `src/lib/slide-mirrors.ts` — the `MirrorMap` type and `resolveImageUrl(src, mirrors)` helper:
+  every renderer (editor boxes, present/print `StaticSlideBox`, filmstrip, preview canvas)
+  resolves image srcs through the mirror map with original-URL fallback. The map comes from the
+  presentation GET; when a mirror URL fails in a long-lived session, the canvas refreshes the
+  presentation once per failure episode (re-armed on a successful load) so presigned expiry
+  never breaks images.
 - `src/lib/query-client.ts` — the app-wide TanStack Query client, module-level so non-React code
   (the preview pipeline) can write confirmed results straight into the cache.
 - `src/hooks/use-vim-slides.ts` — editor state and key handling (modes, motions, ex commands,
@@ -63,6 +72,9 @@ only from the root. There is no test suite configured.
 - API calls go through `api.presentations...` with `getAuthHeaders()`. Keep request/response shapes
   aligned with `apps/api` and `@vss/shared`. The presentations LIST response is a summary shape
   (`PresentationSummary` from `@vss/shared`): metadata plus `previewUrl`, never the `slides` jsonb.
+  The single-presentation GET response additionally carries `mirrors`
+  (`{ originalUrl: presignedUrl }` for ready mirrors) — an API-response field, not a DB column;
+  `POST /mirrors/resolve` returns per-URL mirror statuses for polling and expiry refreshes.
   Dashboard grid cards render `<img src={previewUrl}>` in a fixed 16:9 container whose state is
   keyed to the current URL: a card that starts without a preview mounts the image when one arrives,
   a URL swap shimmers until the new image loads, and null or failed URLs (including expired
