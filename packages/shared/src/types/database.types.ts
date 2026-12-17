@@ -34,6 +34,46 @@ export type Database = {
   }
   public: {
     Tables: {
+      mirrors: {
+        Row: {
+          attempts: number
+          content_type: string | null
+          created_at: string
+          failure_reason: string | null
+          original_url: string
+          s3_key: string | null
+          size_bytes: number | null
+          status: string
+          updated_at: string
+          url_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          content_type?: string | null
+          created_at?: string
+          failure_reason?: string | null
+          original_url: string
+          s3_key?: string | null
+          size_bytes?: number | null
+          status?: string
+          updated_at?: string
+          url_hash: string
+        }
+        Update: {
+          attempts?: number
+          content_type?: string | null
+          created_at?: string
+          failure_reason?: string | null
+          original_url?: string
+          s3_key?: string | null
+          size_bytes?: number | null
+          status?: string
+          updated_at?: string
+          url_hash?: string
+        }
+        Relationships: []
+      }
       presentations: {
         Row: {
           created_at: string
