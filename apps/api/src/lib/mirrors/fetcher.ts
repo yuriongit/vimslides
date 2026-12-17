@@ -132,7 +132,7 @@ function readHop(
     let sniffed: SniffedImage | null = null
     let svgMode = false
     let mode: "length" | "chunked" | "close" = "close"
-    let lengthRemaining = 0
+    let lengthDeclared: number | null = null
     let parsedStatus = 0
 
     const cap = () => (svgMode ? SVG_MAX_BYTES : RASTER_MAX_BYTES)
@@ -196,18 +196,20 @@ function readHop(
 
     const consumeBody = () => {
       if (mode === "length") {
-        const take = Math.min(pending.length, lengthRemaining)
-        if (take > 0) {
-          bodyParts.push(pending.subarray(0, take))
-          decoded += take
-          pending = pending.subarray(take)
-          lengthRemaining -= take
+        // The declared length is a hint, never a terminator: reading past
+        // it is a lie (reject immediately), stopping short of it is
+        // truncation (checked at end).
+        if (pending.length > 0) {
+          bodyParts.push(pending)
+          decoded += pending.length
+          pending = Buffer.alloc(0)
+          if (lengthDeclared !== null && decoded > lengthDeclared) {
+            failPermanent("body exceeds declared content-length")
+            return
+          }
           checkCap()
           if (settled) return
-        }
-        if (lengthRemaining === 0) {
-          // A lying smaller Content-Length stops at the declared size.
-          finishWithBody()
+          sniffNow(false)
         }
         return
       }
@@ -297,7 +299,7 @@ function readHop(
             return
           }
           mode = "length"
-          lengthRemaining = declared
+          lengthDeclared = declared
         } else {
           mode = "close"
         }
@@ -317,8 +319,12 @@ function readHop(
         failTransient("connection closed before headers")
         return
       }
-      if (mode === "length" && lengthRemaining > 0) {
-        // Lying larger Content-Length: truncated payload.
+      if (
+        mode === "length"
+        && lengthDeclared !== null
+        && decoded < lengthDeclared
+      ) {
+        // The server declared more than it sent: truncated payload.
         failTransient("truncated body")
         return
       }

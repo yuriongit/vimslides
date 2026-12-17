@@ -20,6 +20,7 @@ import {
   TEXT_BOX_PADDING_X,
   TEXT_BOX_PADDING_Y,
 } from "@/lib/slide-layout"
+import { type MirrorMap, resolveImageUrl } from "@/lib/slide-mirrors"
 
 /**
  * Save-time preview thumbnails. The browser draws the first slide onto a
@@ -34,7 +35,7 @@ import {
 
 /** Bump whenever the renderer's output changes, so existing previews
  * regenerate on their next save. */
-export const RENDERER_VERSION = 2
+export const RENDERER_VERSION = 3
 
 const PREVIEW_WIDTH = 640
 const PREVIEW_HEIGHT = 360
@@ -45,6 +46,10 @@ const MAX_PREVIEW_BYTES = 200 * 1024
 
 export interface PreviewHashInput {
   slide: Slide
+  /** Per-src mirror readiness of the first slide: a mirrored draw differs
+   * from an original-URL draw, so a mirror landing between saves must
+   * regenerate. Booleans only — presigned URLs churn and must not hash. */
+  mirrors: Record<string, boolean>
   /** Applied theme at save time ("light" | "dark"); colors are resolved
    * from live computed styles, so the hash must key off the same theme. */
   theme: string
@@ -64,6 +69,64 @@ export async function computePreviewHash(input: PreviewHashInput) {
   return Array.from(new Uint8Array(digest), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("")
+}
+
+/** First-slide image srcs mapped to their mirror readiness. */
+function mirrorHashState(
+  slide: Slide,
+  mirrors: MirrorMap,
+): Record<string, boolean> {
+  const state: Record<string, boolean> = {}
+  for (const box of slide.boxes) {
+    if (isImageBox(box)) state[box.src] = mirrors[box.src] !== undefined
+  }
+  return state
+}
+
+const MIRROR_WAIT_MS = 10_000
+const MIRROR_POLL_INTERVAL_MS = 1_000
+
+/**
+ * Boundedly wait for first-slide mirrors that are still pending: the save
+ * that triggered this generation also triggered their fetch, so a poll
+ * usually sees `ready` or `none`/`failed` immediately and never sleeps.
+ * Whatever is ready when the deadline hits (or all along) is what draws.
+ */
+async function waitForPendingMirrors(
+  slide: Slide,
+  mirrors: MirrorMap | null,
+): Promise<MirrorMap> {
+  const effective: MirrorMap = { ...(mirrors ?? {}) }
+  const pending = slide.boxes
+    .filter(isImageBox)
+    .map((box) => box.src)
+    .filter((src) => effective[src] === undefined)
+  if (pending.length === 0) return effective
+
+  const deadline = Date.now() + MIRROR_WAIT_MS
+  for (;;) {
+    const headers = await getAuthHeaders()
+    const { data: statuses, error } = await api.mirrors.resolve.post(
+      { urls: pending },
+      { headers },
+    )
+    if (error || !statuses) {
+      // Resolution is advisory: draw with whatever we already have.
+      return effective
+    }
+    const stillPending: string[] = []
+    for (const [src, resolution] of Object.entries(statuses)) {
+      if (resolution.status === "ready" && resolution.url) {
+        effective[src] = resolution.url
+      } else if (resolution.status === "pending") {
+        stillPending.push(src)
+      }
+    }
+    if (stillPending.length === 0 || Date.now() >= deadline) {
+      return effective
+    }
+    await new Promise((resolve) => setTimeout(resolve, MIRROR_POLL_INTERVAL_MS))
+  }
 }
 
 // --- color resolution -------------------------------------------------------
@@ -163,6 +226,16 @@ function wrapText(
 
 // --- drawing ----------------------------------------------------------------
 
+/** Anything `ctx.drawImage` accepts, with a readable natural size. */
+type Drawable = ImageBitmap | HTMLImageElement
+
+function drawableSize(drawable: Drawable): { width: number; height: number } {
+  if (drawable instanceof HTMLImageElement) {
+    return { width: drawable.naturalWidth, height: drawable.naturalHeight }
+  }
+  return { width: drawable.width, height: drawable.height }
+}
+
 /**
  * CORS-gated pixel load: `fetch` (not `<img>`) so a missing
  * Access-Control-Allow-Origin header can never taint the canvas.
@@ -171,10 +244,25 @@ function wrapText(
  * later CORS fetch would hit that entry and fail with net::ERR_FAILED
  * instead of re-requesting with an Origin header.
  */
-async function loadImageBitmap(url: string) {
+async function loadImageDrawable(url: string): Promise<Drawable> {
   const res = await fetch(url, { mode: "cors", cache: "no-store" })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  return await createImageBitmap(await res.blob())
+  const blob = await res.blob()
+  try {
+    return await createImageBitmap(blob)
+  } catch {
+    // SVGs (and rare decode quirks): an <img> decode works where
+    // createImageBitmap cannot; crossOrigin keeps the canvas untainted.
+    // Mirror URLs are displayed with crossOrigin too, so the HTTP cache
+    // entry is CORS-safe to reuse here.
+    return await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image()
+      img.crossOrigin = "anonymous"
+      img.onload = () => resolve(img)
+      img.onerror = () => reject(new Error("Image failed to decode"))
+      img.src = url
+    })
+  }
 }
 
 /**
@@ -210,15 +298,30 @@ function probeImageSize(
  *   collapsed 0x0 img, so nothing is drawn.
  */
 type PreparedImage =
-  | { kind: "bitmap"; bitmap: ImageBitmap; width: number }
+  | { kind: "bitmap"; drawable: Drawable; width: number; height: number }
   | { kind: "rect"; width: number; height: number }
   | { kind: "dead" }
 
-async function prepareImage(box: ImageBox): Promise<PreparedImage> {
+async function prepareImage(
+  box: ImageBox,
+  mirrors: MirrorMap | null,
+): Promise<PreparedImage> {
   const width = getImageRenderedWidth(box)
+  const src = resolveImageUrl(box.src, mirrors)
   let readError: unknown = null
   try {
-    return { kind: "bitmap", bitmap: await loadImageBitmap(box.src), width }
+    const drawable = await loadImageDrawable(src)
+    const { width: naturalWidth, height: naturalHeight } =
+      drawableSize(drawable)
+    if (naturalWidth > 0 && naturalHeight > 0) {
+      return {
+        kind: "bitmap",
+        drawable,
+        width,
+        height: (width * naturalHeight) / naturalWidth,
+      }
+    }
+    throw new Error("Image has no natural size")
   } catch (err) {
     // Not CORS-readable (or dead): fall through to the size probe.
     readError = err
@@ -279,7 +382,10 @@ async function drawTextBox(ctx: CanvasRenderingContext2D, box: TextBox) {
   })
 }
 
-async function drawSlideThumbnail(slide: Slide): Promise<Blob> {
+async function drawSlideThumbnail(
+  slide: Slide,
+  mirrors: MirrorMap | null,
+): Promise<Blob> {
   const canvas = document.createElement("canvas")
   canvas.width = PREVIEW_WIDTH
   canvas.height = PREVIEW_HEIGHT
@@ -297,7 +403,7 @@ async function drawSlideThumbnail(slide: Slide): Promise<Blob> {
   const images = new Map<string, PreparedImage>()
   await Promise.all(
     boxes.filter(isImageBox).map(async (box) => {
-      images.set(box.id, await prepareImage(box))
+      images.set(box.id, await prepareImage(box, mirrors))
     }),
   )
 
@@ -306,15 +412,16 @@ async function drawSlideThumbnail(slide: Slide): Promise<Blob> {
       const prepared = images.get(box.id)
       // `dead` draws nothing, exactly like present mode's collapsed img.
       if (prepared?.kind === "bitmap") {
-        const { bitmap, width } = prepared
         ctx.drawImage(
-          bitmap,
+          prepared.drawable,
           box.x,
           box.y,
-          width,
-          (width * bitmap.height) / bitmap.width,
+          prepared.width,
+          prepared.height,
         )
-        bitmap.close()
+        if (prepared.drawable instanceof ImageBitmap) {
+          prepared.drawable.close()
+        }
       } else if (prepared?.kind === "rect") {
         ctx.fillStyle = resolveCssColor("var(--muted)") ?? "#e4e4e7"
         ctx.fillRect(box.x, box.y, prepared.width, prepared.height)
@@ -349,6 +456,8 @@ export interface PreviewRequest {
   slides: Slide[]
   /** Hash of the last successful preview; null means never generated. */
   currentHash: string | null
+  /** Ready mirrors for the slides' image srcs, from the presentation GET. */
+  mirrors: MirrorMap | null
   onStored: (result: { hash: string; lastModified: string }) => void
 }
 
@@ -394,10 +503,17 @@ async function generateOnce({
   presentationId,
   slides,
   currentHash,
+  mirrors,
   onStored,
 }: PreviewRequest) {
   const slide = slides[0]
   if (!slide) return
+
+  // First-slide images without a ready mirror may have a fetch in flight
+  // (the save that triggered this generation also triggered it). Poll for
+  // a bounded ~10s so the thumbnail draws real pixels whenever the mirror
+  // lands in time; anything still pending falls back per its state.
+  const effectiveMirrors = await waitForPendingMirrors(slide, mirrors)
 
   const resolvedTheme = document.documentElement.classList.contains("dark")
     ? "dark"
@@ -405,15 +521,19 @@ async function generateOnce({
   const fontFamily = window.getComputedStyle(
     document.documentElement,
   ).fontFamily
+  // Mirror state is part of the hash: a thumbnail drawn from a mirror
+  // differs from one drawn from the original URL, so a mirror landing
+  // between saves regenerates the preview on the next save.
   const hash = await computePreviewHash({
     slide,
+    mirrors: mirrorHashState(slide, effectiveMirrors),
     theme: resolvedTheme,
     fontFamily,
     aspect: SLIDE_ASPECT,
   })
   if (hash === currentHash) return
 
-  const blob = await drawSlideThumbnail(slide)
+  const blob = await drawSlideThumbnail(slide, effectiveMirrors)
   if (blob.size > MAX_PREVIEW_BYTES) {
     console.warn(`Preview blob is ${blob.size} bytes; skipping upload`)
     return

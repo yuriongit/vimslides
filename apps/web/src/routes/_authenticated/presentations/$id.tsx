@@ -177,6 +177,10 @@ function PresentationEditor() {
       <PresentationCanvas
         initialCloudSlides={cloudSlides}
         initialPreviewHash={presentation.preview_hash}
+        initialMirrors={presentation.mirrors}
+        onMirrorsRefreshed={() => {
+          void queryClient.refetchQueries({ queryKey: presentationKey })
+        }}
         cloudLastModified={presentation.last_modified}
         onCloudWrite={handleCloudWrite}
         presentationId={presentation.public_id}
