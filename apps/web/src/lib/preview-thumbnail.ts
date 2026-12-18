@@ -11,14 +11,12 @@ import { api } from "@/lib/clients/api/api.client"
 import { supabase } from "@/lib/clients/supabase/supabase.client"
 import { queryClient } from "@/lib/query-client"
 import {
+  layoutSlideTextBox,
   resolveAdaptiveColor,
   SLIDE_ASPECT,
   SLIDE_LOGICAL_HEIGHT,
   SLIDE_LOGICAL_WIDTH,
-  TEXT_BOX_LINE_HEIGHT,
-  TEXT_BOX_MAX_WIDTH,
-  TEXT_BOX_PADDING_X,
-  TEXT_BOX_PADDING_Y,
+  type TextMeasurer,
 } from "@/lib/slide-layout"
 import { type MirrorMap, resolveImageUrl } from "@/lib/slide-mirrors"
 
@@ -34,8 +32,10 @@ import { type MirrorMap, resolveImageUrl } from "@/lib/slide-mirrors"
  */
 
 /** Bump whenever the renderer's output changes, so existing previews
- * regenerate on their next save. */
-export const RENDERER_VERSION = 5
+ * regenerate on their next save. v6: text boxes lay out through the shared
+ * shrink-to-fit layout, fixing centered/right-aligned and narrow-box
+ * wrapping so thumbnails match the DOM. */
+export const RENDERER_VERSION = 6
 
 /** Rendered at 2x the old size: 640x360 showed gray noise and banding on
  * dark backgrounds. The height derives from the deck's aspect. */
@@ -170,64 +170,11 @@ function slideFillStyle(background?: string): string {
 }
 
 // --- text layout ------------------------------------------------------------
-// whitespace-pre-wrap plus overflow-wrap: break-word, wrapped at the box's
-// content width. Runs of spaces collapse to one — invisible at thumbnail
-// size, and the only fidelity trade in this renderer.
-
-interface LaidOutLine {
-  text: string
-  width: number
-}
-
-function wrapText(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number,
-): LaidOutLine[] {
-  const lines: LaidOutLine[] = []
-  for (const raw of text.split("\n")) {
-    if (raw === "") {
-      lines.push({ text: "", width: 0 })
-      continue
-    }
-    let current = ""
-    let currentWidth = 0
-    const flush = () => {
-      lines.push({ text: current, width: currentWidth })
-      current = ""
-      currentWidth = 0
-    }
-    for (const word of raw.split(" ")) {
-      const token = current === "" ? word : ` ${word}`
-      let width = ctx.measureText(token).width
-      if (current !== "" && currentWidth + width > maxWidth) {
-        flush()
-        width = ctx.measureText(word).width
-        current = word
-        currentWidth = width
-      } else {
-        current += token
-        currentWidth += width
-      }
-      // A single word wider than the box hard-breaks like break-word.
-      while (currentWidth > maxWidth && current.length > 1) {
-        let cut = current.length - 1
-        while (
-          cut > 1
-          && ctx.measureText(current.slice(0, cut)).width > maxWidth
-        ) {
-          cut--
-        }
-        const head = current.slice(0, cut)
-        lines.push({ text: head, width: ctx.measureText(head).width })
-        current = current.slice(cut)
-        currentWidth = ctx.measureText(current).width
-      }
-    }
-    flush()
-  }
-  return lines
-}
+// whitespace-pre-wrap plus overflow-wrap: break-word semantics, wrapped at
+// the box's CSS shrink-to-fit content width. The whole layout lives in the
+// shared `layoutSlideTextBox` (lib/slide-layout.ts) so the canvas cannot
+// drift from the DOM renderer; runs of spaces collapse to one — invisible
+// at thumbnail size, and the only fidelity trade in this renderer.
 
 // --- drawing ----------------------------------------------------------------
 
@@ -392,31 +339,29 @@ async function drawTextBox(ctx: CanvasRenderingContext2D, box: TextBox) {
   ctx.font = font
   ctx.fillStyle = boxFillStyle(box.color)
 
-  const contentWidth = TEXT_BOX_MAX_WIDTH - TEXT_BOX_PADDING_X * 2
-  const lines = wrapText(ctx, box.text, contentWidth)
-  const blockWidth = Math.max(...lines.map((line) => line.width), 1)
+  // One layout with the DOM renderer: the CSS shrink-to-fit content width,
+  // the pre-wrap/break-word wrapping, and the align anchors all come from
+  // the shared layoutSlideTextBox, so centered and right-aligned text lands
+  // where the DOM puts it.
+  const measure: TextMeasurer = {
+    width: (text) => ctx.measureText(text).width,
+    metrics: () => {
+      const m = ctx.measureText("M")
+      return {
+        ascent: m.fontBoundingBoxAscent || box.fontSize * 0.8,
+        descent: m.fontBoundingBoxDescent || box.fontSize * 0.25,
+      }
+    },
+  }
+  const layout = layoutSlideTextBox(box, measure)
 
   ctx.textBaseline = "alphabetic"
   ctx.textAlign = box.align ?? "left"
-  const left = box.x + TEXT_BOX_PADDING_X
-  const anchorX =
-    box.align === "center"
-      ? left + blockWidth / 2
-      : box.align === "right"
-        ? left + blockWidth
-        : left
-  // CSS line-box model, so ink lands exactly where the DOM puts it: the
-  // font box (ascent+descent) is centered in the line box via
-  // half-leading, and the baseline sits `ascent` below the font box top.
-  const metrics = ctx.measureText("M")
-  const ascent = metrics.fontBoundingBoxAscent || box.fontSize * 0.8
-  const descent = metrics.fontBoundingBoxDescent || box.fontSize * 0.25
-  const lineHeight = box.fontSize * TEXT_BOX_LINE_HEIGHT
-  const halfLeading = (lineHeight - (ascent + descent)) / 2
-  lines.forEach((line, i) => {
-    const baseline =
-      box.y + TEXT_BOX_PADDING_Y + i * lineHeight + halfLeading + ascent
-    if (line.text !== "") ctx.fillText(line.text, anchorX, baseline)
+  layout.lines.forEach((line, i) => {
+    const baseline = layout.baselines[i]
+    if (line.text !== "" && baseline !== undefined) {
+      ctx.fillText(line.text, layout.anchorX, baseline)
+    }
   })
 }
 

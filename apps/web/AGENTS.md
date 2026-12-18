@@ -34,7 +34,10 @@ only from the root. There is no test suite configured.
 - `src/components/ui/` — shadcn/base-vega primitives; add/update via the shadcn CLI using
   `components.json`.
 - `src/lib/preview-thumbnail.ts` — save-time preview pipeline: a 1280x720 canvas render of the
-  first slide that mirrors `StaticSlideBox` (shared layout constants so the two cannot drift),
+  first slide that mirrors `StaticSlideBox` through the shared `layoutSlideTextBox`
+  (`src/lib/slide-layout.ts`: CSS shrink-to-fit content width, pre-wrap/break-word wrapping, and
+  align anchors — the two cannot drift, and
+  `scripts/verify-preview-text-layout.py` checks it in a real browser),
   token colors resolved via `getComputedStyle`, and `document.fonts.load()` before drawing. All
   images load first (`Promise.all`), then boxes paint in z-order: images resolve through the
   mirror map first (`fetch` + `createImageBitmap`, falling back to a CORS `<img>` for SVGs) and

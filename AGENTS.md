@@ -68,8 +68,13 @@ drawn client-side in the list, and the list endpoint never returns slide JSON.
   `GET /presentations` returns presigned GET URLs (`previewUrl`) instead.
 - Generation is hash-gated (first slide + active theme + font + aspect + first-slide mirror
   state + `RENDERER_VERSION`), so unchanged first slides skip the draw/upload, and a failed
-  generation never fails the save. Images load before anything draws (paint order = box
-  z-order). A CORS-readable image draws its pixels at the DOM's rect — heights for element
+  generation never fails the save. Text boxes lay out through
+  `layoutSlideTextBox` in `src/lib/slide-layout.ts` — the CSS shrink-to-fit width,
+  pre-wrap/break-word wrapping, and align anchors the DOM renderer gets from CSS — so
+  centered, right-aligned, and available-width-bound boxes land exactly where `StaticSlideBox`
+  puts them; `scripts/verify-preview-text-layout.py` compares the two in a real browser (no test
+  suite exists; run it after any renderer change). Images load before anything draws (paint order
+  = box z-order). A CORS-readable image draws its pixels at the DOM's rect — heights for element
   drawables and placeholders come from an offscreen `<img>` rendered-height measurement (the
   exact CSS rule), so ratio-less images like dimensionless SVGs match the DOM's default object
   height; a dead URL draws nothing, matching present mode's collapsed img. With mirrors (below)
