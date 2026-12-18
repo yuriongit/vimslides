@@ -17,11 +17,11 @@ services:
       - key: FRONTEND_URL
         value: https://vimslides.onrender.com
       - key: S3_REGION
-        value: us-east-1
+        value: us-east-2
       - key: S3_BUCKET
         value: vimslides-assets-prod
       - key: S3_PUBLIC_URL
-        value: https://vimslides-assets-prod.s3.us-east-1.amazonaws.com
+        value: https://vimslides-assets-prod.s3.us-east-2.amazonaws.com
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_PUBLISHABLE_KEY
