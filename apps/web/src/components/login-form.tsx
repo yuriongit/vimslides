@@ -15,8 +15,9 @@ import { cn } from "@/lib/utils"
 
 export function LoginForm({
   className,
+  next,
   ...props
-}: React.ComponentPropsWithoutRef<"div">) {
+}: React.ComponentPropsWithoutRef<"div"> & { next?: string }) {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -33,9 +34,11 @@ export function LoginForm({
         password,
       })
       if (error) throw error
-      // Update this route to redirect to an authenticated route. The user already has an active session.
-      const next = new URLSearchParams(window.location.search).get("next")
-      location.href = safeNextPath(next, "/presentations")
+      // The route's ?redirect= (set by the auth guard) wins; ?next= is the
+      // legacy spelling.
+      const params = new URLSearchParams(window.location.search)
+      const target = next ?? params.get("next")
+      location.href = safeNextPath(target, "/presentations")
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : "An error occurred")
     } finally {

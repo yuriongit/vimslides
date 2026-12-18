@@ -34,6 +34,71 @@ export type Database = {
   }
   public: {
     Tables: {
+      mirrors: {
+        Row: {
+          attempts: number
+          content_type: string | null
+          created_at: string
+          failure_reason: string | null
+          original_url: string
+          s3_key: string | null
+          size_bytes: number | null
+          status: string
+          updated_at: string
+          url_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          content_type?: string | null
+          created_at?: string
+          failure_reason?: string | null
+          original_url: string
+          s3_key?: string | null
+          size_bytes?: number | null
+          status?: string
+          updated_at?: string
+          url_hash: string
+        }
+        Update: {
+          attempts?: number
+          content_type?: string | null
+          created_at?: string
+          failure_reason?: string | null
+          original_url?: string
+          s3_key?: string | null
+          size_bytes?: number | null
+          status?: string
+          updated_at?: string
+          url_hash?: string
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          first_name: string
+          last_name: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          first_name: string
+          last_name: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          first_name?: string
+          last_name?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       presentations: {
         Row: {
           created_at: string
@@ -42,6 +107,8 @@ export type Database = {
           id: number
           last_modified: string
           public_id: string
+          preview_hash: string | null
+          preview_key: string | null
           schema_version: number
           slide_count: number
           slides: Json
@@ -56,6 +123,8 @@ export type Database = {
           id?: number
           last_modified?: string
           public_id?: string
+          preview_hash?: string | null
+          preview_key?: string | null
           schema_version?: number
           slide_count?: number
           slides?: Json
@@ -69,6 +138,8 @@ export type Database = {
           id?: number
           last_modified?: string
           public_id?: string
+          preview_hash?: string | null
+          preview_key?: string | null
           schema_version?: number
           slide_count?: number
           slides?: Json

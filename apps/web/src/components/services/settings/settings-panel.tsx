@@ -1,9 +1,10 @@
 import type { UseMutateAsyncFunction } from "@tanstack/react-query"
 import { useBlocker } from "@tanstack/react-router"
-import type { UserSettings } from "@vss/shared"
+import type { ProfileNames, UserSettings } from "@vss/shared"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { TableOfContents } from "@/components/ballmac/table-of-contents"
 import { UnsavedChangesDialog } from "@/components/services/presentations/canvas/unsaved-changes-dialog"
+import { AccountSection } from "@/components/services/settings/account-section"
 import {
   SETTINGS_SECTION_IDS,
   SettingsSections,
@@ -12,22 +13,32 @@ import { useTheme } from "@/components/theme-provider"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
+import type { ProfileView } from "@/hooks/use-profile"
 import { applyUserAccent, hasUserAccentOverride } from "@/lib/user-accent"
 import { errorMessage } from "@/utils/error-messages"
 
 type SettingsPanelProps = {
   saved: UserSettings
   saveFn: UseMutateAsyncFunction<UserSettings, Error, UserSettings>
+  /** The signed-in user's names; nulls mean none are set yet. */
+  profileNames: ProfileView
+  saveProfileFn: UseMutateAsyncFunction<ProfileNames, Error, ProfileNames>
 }
 
 /** Jump links for the "On this page" rail, mirroring the docs viewer. */
 const TOC_ITEMS = [
-  { id: SETTINGS_SECTION_IDS[0], title: "Appearance", level: 2 },
-  { id: SETTINGS_SECTION_IDS[1], title: "Editor", level: 2 },
-  { id: SETTINGS_SECTION_IDS[2], title: "Presentations", level: 2 },
+  { id: SETTINGS_SECTION_IDS[0], title: "Account", level: 2 },
+  { id: SETTINGS_SECTION_IDS[1], title: "Appearance", level: 2 },
+  { id: SETTINGS_SECTION_IDS[2], title: "Editor", level: 2 },
+  { id: SETTINGS_SECTION_IDS[3], title: "Presentations", level: 2 },
 ]
 
-export function SettingsPanel({ saved, saveFn }: SettingsPanelProps) {
+export function SettingsPanel({
+  saved,
+  saveFn,
+  profileNames,
+  saveProfileFn,
+}: SettingsPanelProps) {
   const { theme, setTheme } = useTheme()
   const [draft, setDraft] = useState<UserSettings>(saved)
   const [saving, setSaving] = useState(false)
@@ -178,7 +189,13 @@ export function SettingsPanel({ saved, saveFn }: SettingsPanelProps) {
               ref={scrollRef}
               className="scrollbar-none min-h-0 w-full flex-1 overflow-y-auto pr-1"
             >
-              <SettingsSections draft={draft} onPatch={updateDraft} />
+              <div className="flex flex-col gap-9">
+                <AccountSection
+                  savedNames={profileNames}
+                  saveFn={saveProfileFn}
+                />
+                <SettingsSections draft={draft} onPatch={updateDraft} />
+              </div>
             </div>
             <aside className="hidden w-40 shrink-0 xl:block">
               <TableOfContents

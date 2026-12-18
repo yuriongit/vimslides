@@ -23,5 +23,8 @@ export const Route = createFileRoute("/_public/login")({
 })
 
 function Login() {
-  return LoginForm({ className: "max-w-sm w-full" })
+  const { redirect } = Route.useSearch()
+  // The deep-link param the auth guard sets; the form's own `?next=` stays
+  // supported as the legacy spelling.
+  return LoginForm({ className: "max-w-sm w-full", next: redirect })
 }

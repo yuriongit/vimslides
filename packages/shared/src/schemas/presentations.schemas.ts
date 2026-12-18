@@ -16,6 +16,8 @@ export const PresentationSchema = z4.toZod<Presentation>()(
     id: z4.number(),
     last_modified: z4.string(),
     public_id: z4.uuid(),
+    preview_hash: z4.string().nullable(),
+    preview_key: z4.string().nullable(),
     schema_version: z4.number().int(),
     slide_count: z4.number().nonnegative(),
     slides: JsonValueSchema,

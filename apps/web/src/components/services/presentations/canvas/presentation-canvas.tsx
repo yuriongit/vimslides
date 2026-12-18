@@ -17,9 +17,12 @@ import {
 } from "lucide-react"
 import { animate, motion } from "motion/react"
 import {
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react"
@@ -45,6 +48,19 @@ import {
   useVimSlides,
   type WhichKeyState,
 } from "@/hooks/use-vim-slides"
+import {
+  resolveAdaptiveColor,
+  TEXT_BOX_LINE_HEIGHT,
+  TEXT_BOX_MAX_WIDTH,
+  TEXT_BOX_PADDING_X,
+  TEXT_BOX_PADDING_Y,
+} from "@/lib/slide-layout"
+import {
+  emptyMirrors,
+  isMirroredSrc,
+  type MirrorMap,
+  resolveImageUrl,
+} from "@/lib/slide-mirrors"
 import { cn } from "@/lib/utils"
 import { UnsavedChangesDialog } from "./unsaved-changes-dialog"
 import {
@@ -64,6 +80,12 @@ interface PresentationCanvasProps {
   presentationId: string
   title?: string
   initialCloudSlides?: Slide[]
+  /** Preview hash of the last successful thumbnail (drives regeneration). */
+  initialPreviewHash?: string | null
+  /** Ready mirrors ({ originalUrl: presignedUrl }) from the presentation GET. */
+  initialMirrors?: MirrorMap
+  /** Refresh the presentation (mirror map included) after a mirror URL fails. */
+  onMirrorsRefreshed?: () => void
   cloudLastModified?: string | null
   onCloudWrite?: (
     slides: Slide[],
@@ -110,14 +132,6 @@ const PRESET_COLORS = [
   { label: "14", textClass: "text-chart-10", bgClass: "bg-chart-10" },
   { label: "15", textClass: "text-chart-11", bgClass: "bg-chart-11" },
 ] as const
-const LEGACY_DARK_HEX = new Set(["#09090b", "#000000", "#000", "black"])
-function resolveAdaptiveColor(color?: string): string {
-  if (!color) return "text-foreground"
-  if (LEGACY_DARK_HEX.has(color.trim().toLowerCase())) {
-    return "text-foreground"
-  }
-  return color
-}
 function getBoxColorProps(rawColor?: string) {
   const color = resolveAdaptiveColor(rawColor)
   if (color.startsWith("text-")) {
@@ -136,13 +150,43 @@ function getBoxTypographyClasses(box: TextBox): string {
         : "text-left",
   )
 }
-export function StaticSlideBox({ box }: { box: CanvasBox }) {
+
+/**
+ * Mirror resolution for every slide renderer in this tree: editor boxes,
+ * present overlay, print pages, filmstrip. All fall back to the original
+ * URL for srcs without a ready mirror. When a mirror URL fails (presigned
+ * expiry in a long-lived session), the canvas refreshes the presentation
+ * once per failure episode — the same pattern as dashboard thumbnails —
+ * re-armed by a successful load.
+ */
+interface MirrorResolutionContext {
+  mirrors: MirrorMap
+  onMirrorExpired: () => void
+  onMirrorLoaded: () => void
+}
+const MirrorContext = createContext<MirrorResolutionContext | null>(null)
+
+function useMirrorResolution(): MirrorResolutionContext | null {
+  return useContext(MirrorContext)
+}
+
+function StaticSlideBox({ box }: { box: CanvasBox }) {
+  const mirrorResolution = useMirrorResolution()
   if (isImageBox(box)) {
+    const mirrored = isMirroredSrc(box.src, mirrorResolution?.mirrors ?? null)
     return (
       <img
-        src={box.src}
+        src={resolveImageUrl(box.src, mirrorResolution?.mirrors ?? null)}
         alt={box.alt ?? ""}
         draggable={false}
+        // Mirror URLs come from our own bucket (CORS-safe), so requesting
+        // them cross-origin keeps the HTTP cache entry usable by the
+        // preview canvas; originals keep the plain no-cors display load.
+        crossOrigin={mirrored ? "anonymous" : undefined}
+        onError={
+          mirrored ? () => mirrorResolution?.onMirrorExpired() : undefined
+        }
+        onLoad={mirrored ? () => mirrorResolution?.onMirrorLoaded() : undefined}
         style={{
           left: box.x,
           top: box.y,
@@ -156,19 +200,23 @@ export function StaticSlideBox({ box }: { box: CanvasBox }) {
   }
   const colorProps = getBoxColorProps(box.color)
   return (
-    // Mirrors the editor box exactly (inline-block auto-fit, max width,
-    // padding, break-word) so present, print, and previews render what the
-    // editor shows. Editor-only chrome (cursor, empty-box hint) stays out.
+    // Mirrors the editor box exactly (inline-block auto-fit, shared layout
+    // constants, break-word) so present, print, and previews render what
+    // the editor shows. Editor-only chrome (cursor, empty-box hint) stays
+    // out.
     <div
       style={{
         left: box.x,
         top: box.y,
         fontSize: box.fontSize,
         zIndex: box.zIndex,
+        padding: `${TEXT_BOX_PADDING_Y}px ${TEXT_BOX_PADDING_X}px`,
+        maxWidth: TEXT_BOX_MAX_WIDTH,
+        lineHeight: TEXT_BOX_LINE_HEIGHT,
         ...colorProps.style,
       }}
       className={cn(
-        "absolute inline-block max-w-205 whitespace-pre-wrap rounded-xs px-2 py-1 leading-snug",
+        "absolute inline-block whitespace-pre-wrap rounded-xs",
         colorProps.className,
         getBoxTypographyClasses(box),
       )}
@@ -235,6 +283,9 @@ export function PresentationCanvas({
   presentationId,
   title = "Untitled Presentation",
   initialCloudSlides,
+  initialPreviewHash,
+  initialMirrors,
+  onMirrorsRefreshed,
   cloudLastModified,
   onCloudWrite,
   onExitToDashboard,
@@ -287,12 +338,34 @@ export function PresentationCanvas({
     presentationId,
     initialTitle: title,
     cloudSlides: initialCloudSlides,
+    initialPreviewHash,
+    initialMirrors,
     cloudLastModified,
     onCloudWrite,
     onExitToDashboard: () => requestExitRef.current(),
     onOpenSettings,
     confirmCloudWrites,
   })
+  // Mirror resolution for every slide renderer below: one presentation
+  // refetch per failure episode (expired presigned URL), re-armed by a
+  // successful mirror load.
+  const mirrorEpisodeRef = useRef(false)
+  const handleMirrorExpired = useCallback(() => {
+    if (mirrorEpisodeRef.current) return
+    mirrorEpisodeRef.current = true
+    onMirrorsRefreshed?.()
+  }, [onMirrorsRefreshed])
+  const handleMirrorLoaded = useCallback(() => {
+    mirrorEpisodeRef.current = false
+  }, [])
+  const mirrorResolution = useMemo(
+    () => ({
+      mirrors: initialMirrors ?? emptyMirrors(),
+      onMirrorExpired: handleMirrorExpired,
+      onMirrorLoaded: handleMirrorLoaded,
+    }),
+    [initialMirrors, handleMirrorExpired, handleMirrorLoaded],
+  )
   // Unsaved-changes gate: intercepts any exit that would discard local edits
   // (route navigation via the blocker, `:q`, `:wq` after a failed write).
   const [leaveGate, setLeaveGate] = useState<{
@@ -518,8 +591,9 @@ export function PresentationCanvas({
         onDiscard={handleDiscardAndContinue}
         onCancel={handleCancelLeave}
       />
-      <main className="h-[85dvh] w-full text-foreground print:hidden">
-        <style>{`
+      <MirrorContext.Provider value={mirrorResolution}>
+        <main className="h-[85dvh] w-full text-foreground print:hidden">
+          <style>{`
         @media print {
           @page {
             size: landscape;
@@ -581,627 +655,634 @@ export function PresentationCanvas({
           animation: vim-whichkey-in 130ms cubic-bezier(0.22, 1, 0.36, 1) both;
         }
       `}</style>
-        <ResizablePanelGroup
-          orientation="horizontal"
-          className="flex min-h-full rounded-lg border border-border bg-background"
-        >
-          <ResizablePanel
-            defaultSize="20%"
-            minSize={filmstripAnimating || !filmstripOpen ? "0%" : "15%"}
-            maxSize="35%"
-            panelRef={filmstripPanelRef}
-            className="overflow-hidden bg-sidebar"
+          <ResizablePanelGroup
+            orientation="horizontal"
+            className="flex min-h-full rounded-lg border border-border bg-background"
           >
-            {filmstripMounted && (
-              <motion.div
-                initial={filmstripInitial ? { opacity: 0 } : false}
-                animate={{ opacity: filmstripOpen ? 1 : 0 }}
-                transition={{
-                  type: "spring",
-                  stiffness: 350,
-                  damping: 35,
-                }}
-                style={{
-                  pointerEvents: filmstripOpen ? "auto" : "none",
-                }}
-                aria-hidden={!filmstripOpen}
-                className="h-full w-full overflow-hidden"
-              >
+            <ResizablePanel
+              defaultSize="20%"
+              minSize={filmstripAnimating || !filmstripOpen ? "0%" : "15%"}
+              maxSize="35%"
+              panelRef={filmstripPanelRef}
+              className="overflow-hidden bg-sidebar"
+            >
+              {filmstripMounted && (
                 <motion.div
-                  initial={filmstripInitial ? { x: -24 } : false}
-                  animate={{ x: filmstripOpen ? 0 : -24 }}
+                  initial={filmstripInitial ? { opacity: 0 } : false}
+                  animate={{ opacity: filmstripOpen ? 1 : 0 }}
                   transition={{
                     type: "spring",
                     stiffness: 350,
                     damping: 35,
                   }}
-                  className="h-full w-full"
+                  style={{
+                    pointerEvents: filmstripOpen ? "auto" : "none",
+                  }}
+                  aria-hidden={!filmstripOpen}
+                  className="h-full w-full overflow-hidden"
                 >
-                  <SlideFilmstrip
-                    title={title}
-                    slides={slides}
-                    activeIndex={activeSlideIndex}
-                    onSelectSlide={(idx) => {
-                      setActiveSlideIndex(idx)
-                      setScope("BASE")
-                      setMode("NORMAL")
+                  <motion.div
+                    initial={filmstripInitial ? { x: -24 } : false}
+                    animate={{ x: filmstripOpen ? 0 : -24 }}
+                    transition={{
+                      type: "spring",
+                      stiffness: 350,
+                      damping: 35,
                     }}
-                    onAddSlide={() => addSlide(false)}
-                  />
+                    className="h-full w-full"
+                  >
+                    <SlideFilmstrip
+                      title={title}
+                      slides={slides}
+                      activeIndex={activeSlideIndex}
+                      onSelectSlide={(idx) => {
+                        setActiveSlideIndex(idx)
+                        setScope("BASE")
+                        setMode("NORMAL")
+                      }}
+                      onAddSlide={() => addSlide(false)}
+                    />
+                  </motion.div>
                 </motion.div>
-              </motion.div>
-            )}
-          </ResizablePanel>
-          <ResizableHandle
-            withHandle
-            disabled={!filmstripOpen}
-            className={cn(!filmstripMounted && "pointer-events-none opacity-0")}
-          />
-          <ResizablePanel defaultSize="80%">
-            <div className="relative flex h-full flex-col overflow-hidden bg-muted/30">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-popover min-h-14 py-2 px-3">
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="ml-1 h-7 w-7"
-                    onClick={toggleFilmstrip}
-                    aria-label={
-                      filmstripOpen
-                        ? "Collapse slide filmstrip"
-                        : "Expand slide filmstrip"
-                    }
-                    title={
-                      filmstripOpen
-                        ? "Collapse slide filmstrip"
-                        : "Expand slide filmstrip"
-                    }
-                  >
-                    {filmstripOpen ? (
-                      <PanelLeftClose className="h-4 w-4" />
-                    ) : (
-                      <PanelLeftOpen className="h-4 w-4" />
-                    )}
-                  </Button>
+              )}
+            </ResizablePanel>
+            <ResizableHandle
+              withHandle
+              disabled={!filmstripOpen}
+              className={cn(
+                !filmstripMounted && "pointer-events-none opacity-0",
+              )}
+            />
+            <ResizablePanel defaultSize="80%">
+              <div className="relative flex h-full flex-col overflow-hidden bg-muted/30">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-popover min-h-14 py-2 px-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="ml-1 h-7 w-7"
+                      onClick={toggleFilmstrip}
+                      aria-label={
+                        filmstripOpen
+                          ? "Collapse slide filmstrip"
+                          : "Expand slide filmstrip"
+                      }
+                      title={
+                        filmstripOpen
+                          ? "Collapse slide filmstrip"
+                          : "Expand slide filmstrip"
+                      }
+                    >
+                      {filmstripOpen ? (
+                        <PanelLeftClose className="h-4 w-4" />
+                      ) : (
+                        <PanelLeftOpen className="h-4 w-4" />
+                      )}
+                    </Button>
 
-                  <Separator orientation="vertical" className="ml-2" />
+                    <Separator orientation="vertical" className="ml-2" />
 
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 gap-1.5 text-xs"
-                    onClick={() => addTextBox(true)}
-                    title="New text box (o)"
-                  >
-                    <Type />
-                    Add Text Box
-                  </Button>
-                  {(selectedTextBox || selectedImage) && (
-                    <>
-                      <Separator orientation="vertical" className="mr-2" />
-                      <div className="flex items-center gap-1">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-6 w-6"
-                          onClick={() => {
-                            if (selectedImage) {
-                              setImageSize(
-                                selectedImage.id,
-                                selectedImage.size - 10,
-                              )
-                              return
-                            }
-                            if (selectedTextBox) {
-                              updateBox(selectedTextBox.id, {
-                                fontSize: Math.max(
-                                  12,
-                                  selectedTextBox.fontSize - 4,
-                                ),
-                              })
-                            }
-                          }}
-                          title={
-                            selectedImage
-                              ? "Decrease image size (:size -10)"
-                              : "Decrease font size (:size -4)"
-                          }
-                        >
-                          <Minus className="h-3 w-3" />
-                        </Button>
-                        <span className="min-w-10 text-center font-mono text-xs tabular-nums text-foreground">
-                          {selectedImage
-                            ? `Size ${selectedImage.size}`
-                            : `${selectedTextBox?.fontSize}px`}
-                        </span>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-6 w-6"
-                          onClick={() => {
-                            if (selectedImage) {
-                              setImageSize(
-                                selectedImage.id,
-                                selectedImage.size + 10,
-                              )
-                              return
-                            }
-                            if (selectedTextBox) {
-                              updateBox(selectedTextBox.id, {
-                                fontSize: Math.min(
-                                  140,
-                                  selectedTextBox.fontSize + 4,
-                                ),
-                              })
-                            }
-                          }}
-                          title={
-                            selectedImage
-                              ? "Increase image size (:size +10)"
-                              : "Increase font size (:size +4)"
-                          }
-                        >
-                          <Plus className="h-3 w-3" />
-                        </Button>
-                      </div>
-                    </>
-                  )}
-                  {selectedTextBox && (
-                    <>
-                      <Separator orientation="vertical" className="mr-2" />
-                      <div className="flex items-center gap-0.5">
-                        <Button
-                          variant={selectedTextBox.bold ? "secondary" : "ghost"}
-                          size="icon"
-                          className="h-6 w-6"
-                          aria-pressed={!!selectedTextBox.bold}
-                          onClick={() =>
-                            updateBox(selectedTextBox.id, {
-                              bold: !selectedTextBox.bold,
-                            })
-                          }
-                          title="Toggle bold (:bold)"
-                        >
-                          <Bold className="h-3 w-3" />
-                        </Button>
-                        <Button
-                          variant={
-                            selectedTextBox.italic ? "secondary" : "ghost"
-                          }
-                          size="icon"
-                          className="h-6 w-6"
-                          aria-pressed={!!selectedTextBox.italic}
-                          onClick={() =>
-                            updateBox(selectedTextBox.id, {
-                              italic: !selectedTextBox.italic,
-                            })
-                          }
-                          title="Toggle italic (:italic)"
-                        >
-                          <Italic className="h-3 w-3" />
-                        </Button>
-                      </div>
-                      <Separator orientation="vertical" className="mr-2" />
-                      <div className="flex items-center gap-0.5">
-                        <Button
-                          variant={
-                            activeAlign === "left" ? "secondary" : "ghost"
-                          }
-                          size="icon"
-                          className="h-6 w-6"
-                          aria-pressed={activeAlign === "left"}
-                          onClick={() =>
-                            updateBox(selectedTextBox.id, { align: "left" })
-                          }
-                          title="Align left (:align left)"
-                        >
-                          <AlignLeft className="h-3 w-3" />
-                        </Button>
-                        <Button
-                          variant={
-                            activeAlign === "center" ? "secondary" : "ghost"
-                          }
-                          size="icon"
-                          className="h-6 w-6"
-                          aria-pressed={activeAlign === "center"}
-                          onClick={() =>
-                            updateBox(selectedTextBox.id, { align: "center" })
-                          }
-                          title="Align center (:align center)"
-                        >
-                          <AlignCenter className="h-3 w-3" />
-                        </Button>
-                        <Button
-                          variant={
-                            activeAlign === "right" ? "secondary" : "ghost"
-                          }
-                          size="icon"
-                          className="h-6 w-6"
-                          aria-pressed={activeAlign === "right"}
-                          onClick={() =>
-                            updateBox(selectedTextBox.id, { align: "right" })
-                          }
-                          title="Align right (:align right)"
-                        >
-                          <AlignRight className="h-3 w-3" />
-                        </Button>
-                      </div>
-                      <Separator orientation="vertical" className="mr-2" />
-                      <div className="flex items-center gap-1.5">
-                        {PRESET_COLORS.map((preset) => (
-                          <div
-                            key={preset.textClass}
-                            className="flex items-center flex-col gap-0.5 text-xs"
-                          >
-                            <p className="text-xxs text-muted-foreground">
-                              {preset.label}
-                            </p>
-                            <button
-                              type="button"
-                              onClick={() =>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 gap-1.5 text-xs"
+                      onClick={() => addTextBox(true)}
+                      title="New text box (o)"
+                    >
+                      <Type />
+                      Add Text Box
+                    </Button>
+                    {(selectedTextBox || selectedImage) && (
+                      <>
+                        <Separator orientation="vertical" className="mr-2" />
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6"
+                            onClick={() => {
+                              if (selectedImage) {
+                                setImageSize(
+                                  selectedImage.id,
+                                  selectedImage.size - 10,
+                                )
+                                return
+                              }
+                              if (selectedTextBox) {
                                 updateBox(selectedTextBox.id, {
-                                  color: preset.textClass,
+                                  fontSize: Math.max(
+                                    12,
+                                    selectedTextBox.fontSize - 4,
+                                  ),
                                 })
                               }
-                              className={cn(
-                                "h-4 w-4 rounded-sm border border-border transition-transform hover:scale-110",
-                                preset.bgClass,
-                                resolvedSelectedColor === preset.textClass
-                                  && "ring-2 ring-primary ring-offset-1 ring-offset-background",
-                              )}
-                              title={`${preset.label} (:color ${preset.textClass})`}
-                            ></button>
-                          </div>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <div
-                    className="flex items-center text-xs gap-1.5 rounded border border-border bg-muted/40 px-2 py-0.5 text-muted-foreground"
-                    title="Slide background (:bg <css-color>)"
-                  >
-                    <span className="uppercase">Bg</span>
-                    <span
-                      style={
-                        currentSlide?.background
-                          ? { backgroundColor: currentSlide.background }
-                          : undefined
-                      }
-                      className={cn(
-                        "h-3 w-3 rounded-xs border border-border",
-                        !currentSlide?.background && "bg-secondary",
-                      )}
-                    />
-                    <span className="max-w-26 truncate text-foreground">
-                      {currentSlide?.background ?? "Default"}
-                    </span>
-                    {currentSlide?.background && (
-                      <button
-                        type="button"
-                        onClick={() => setSlideBackground(undefined)}
-                        className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                        title="Reset slide background (:bg)"
-                      >
-                        <X className="h-2.5 w-2.5" />
-                      </button>
+                            }}
+                            title={
+                              selectedImage
+                                ? "Decrease image size (:size -10)"
+                                : "Decrease font size (:size -4)"
+                            }
+                          >
+                            <Minus className="h-3 w-3" />
+                          </Button>
+                          <span className="min-w-10 text-center font-mono text-xs tabular-nums text-foreground">
+                            {selectedImage
+                              ? `Size ${selectedImage.size}`
+                              : `${selectedTextBox?.fontSize}px`}
+                          </span>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6"
+                            onClick={() => {
+                              if (selectedImage) {
+                                setImageSize(
+                                  selectedImage.id,
+                                  selectedImage.size + 10,
+                                )
+                                return
+                              }
+                              if (selectedTextBox) {
+                                updateBox(selectedTextBox.id, {
+                                  fontSize: Math.min(
+                                    140,
+                                    selectedTextBox.fontSize + 4,
+                                  ),
+                                })
+                              }
+                            }}
+                            title={
+                              selectedImage
+                                ? "Increase image size (:size +10)"
+                                : "Increase font size (:size +4)"
+                            }
+                          >
+                            <Plus className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      </>
+                    )}
+                    {selectedTextBox && (
+                      <>
+                        <Separator orientation="vertical" className="mr-2" />
+                        <div className="flex items-center gap-0.5">
+                          <Button
+                            variant={
+                              selectedTextBox.bold ? "secondary" : "ghost"
+                            }
+                            size="icon"
+                            className="h-6 w-6"
+                            aria-pressed={!!selectedTextBox.bold}
+                            onClick={() =>
+                              updateBox(selectedTextBox.id, {
+                                bold: !selectedTextBox.bold,
+                              })
+                            }
+                            title="Toggle bold (:bold)"
+                          >
+                            <Bold className="h-3 w-3" />
+                          </Button>
+                          <Button
+                            variant={
+                              selectedTextBox.italic ? "secondary" : "ghost"
+                            }
+                            size="icon"
+                            className="h-6 w-6"
+                            aria-pressed={!!selectedTextBox.italic}
+                            onClick={() =>
+                              updateBox(selectedTextBox.id, {
+                                italic: !selectedTextBox.italic,
+                              })
+                            }
+                            title="Toggle italic (:italic)"
+                          >
+                            <Italic className="h-3 w-3" />
+                          </Button>
+                        </div>
+                        <Separator orientation="vertical" className="mr-2" />
+                        <div className="flex items-center gap-0.5">
+                          <Button
+                            variant={
+                              activeAlign === "left" ? "secondary" : "ghost"
+                            }
+                            size="icon"
+                            className="h-6 w-6"
+                            aria-pressed={activeAlign === "left"}
+                            onClick={() =>
+                              updateBox(selectedTextBox.id, { align: "left" })
+                            }
+                            title="Align left (:align left)"
+                          >
+                            <AlignLeft className="h-3 w-3" />
+                          </Button>
+                          <Button
+                            variant={
+                              activeAlign === "center" ? "secondary" : "ghost"
+                            }
+                            size="icon"
+                            className="h-6 w-6"
+                            aria-pressed={activeAlign === "center"}
+                            onClick={() =>
+                              updateBox(selectedTextBox.id, { align: "center" })
+                            }
+                            title="Align center (:align center)"
+                          >
+                            <AlignCenter className="h-3 w-3" />
+                          </Button>
+                          <Button
+                            variant={
+                              activeAlign === "right" ? "secondary" : "ghost"
+                            }
+                            size="icon"
+                            className="h-6 w-6"
+                            aria-pressed={activeAlign === "right"}
+                            onClick={() =>
+                              updateBox(selectedTextBox.id, { align: "right" })
+                            }
+                            title="Align right (:align right)"
+                          >
+                            <AlignRight className="h-3 w-3" />
+                          </Button>
+                        </div>
+                        <Separator orientation="vertical" className="mr-2" />
+                        <div className="flex items-center gap-1.5">
+                          {PRESET_COLORS.map((preset) => (
+                            <div
+                              key={preset.textClass}
+                              className="flex items-center flex-col gap-0.5 text-xs"
+                            >
+                              <p className="text-xxs text-muted-foreground">
+                                {preset.label}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateBox(selectedTextBox.id, {
+                                    color: preset.textClass,
+                                  })
+                                }
+                                className={cn(
+                                  "h-4 w-4 rounded-sm border border-border transition-transform hover:scale-110",
+                                  preset.bgClass,
+                                  resolvedSelectedColor === preset.textClass
+                                    && "ring-2 ring-primary ring-offset-1 ring-offset-background",
+                                )}
+                                title={`${preset.label} (:color ${preset.textClass})`}
+                              ></button>
+                            </div>
+                          ))}
+                        </div>
+                      </>
                     )}
                   </div>
-                  <Button
-                    variant={showKeymapGuide ? "secondary" : "ghost"}
-                    size="sm"
-                    className="h-7 gap-1.5 items-center flex text-xs"
-                    onClick={() => setShowKeymapGuide((v) => !v)}
-                    title="Toggle Which-Key reference"
-                  >
-                    <Keyboard className="h-3.5 w-3.5" />
-                    Which-Key
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <div
+                      className="flex items-center text-xs gap-1.5 rounded border border-border bg-muted/40 px-2 py-0.5 text-muted-foreground"
+                      title="Slide background (:bg <css-color>)"
+                    >
+                      <span className="uppercase">Bg</span>
+                      <span
+                        style={
+                          currentSlide?.background
+                            ? { backgroundColor: currentSlide.background }
+                            : undefined
+                        }
+                        className={cn(
+                          "h-3 w-3 rounded-xs border border-border",
+                          !currentSlide?.background && "bg-secondary",
+                        )}
+                      />
+                      <span className="max-w-26 truncate text-foreground">
+                        {currentSlide?.background ?? "Default"}
+                      </span>
+                      {currentSlide?.background && (
+                        <button
+                          type="button"
+                          onClick={() => setSlideBackground(undefined)}
+                          className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                          title="Reset slide background (:bg)"
+                        >
+                          <X className="h-2.5 w-2.5" />
+                        </button>
+                      )}
+                    </div>
+                    <Button
+                      variant={showKeymapGuide ? "secondary" : "ghost"}
+                      size="sm"
+                      className="h-7 gap-1.5 items-center flex text-xs"
+                      onClick={() => setShowKeymapGuide((v) => !v)}
+                      title="Toggle Which-Key reference"
+                    >
+                      <Keyboard className="h-3.5 w-3.5" />
+                      Which-Key
+                    </Button>
+                  </div>
                 </div>
-              </div>
-              {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: non-focusable backdrop; click resets mode/scope, keyboard equivalent handled by global Esc binding */}
-              <div
-                className="flex-1 overflow-auto p-8"
-                onClick={() => {
-                  setMode("NORMAL")
-                  setScope("BASE")
-                }}
-              >
-                <div className="flex min-h-full min-w-full items-center justify-center">
-                  {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: slide canvas is not a focus stop; click resets editor state, Esc handled by global binding */}
-                  <div
-                    style={{
-                      width: LOGICAL_WIDTH,
-                      height: LOGICAL_HEIGHT,
-                      transform: `scale(${zoom / 100})`,
-                      transformOrigin: "center center",
-                      ...(currentSlide?.background
-                        ? { backgroundColor: currentSlide.background }
-                        : {}),
-                    }}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      if (mode === "INSERT") setMode("NORMAL")
-                      setScope("BASE")
-                    }}
-                    className={cn(
-                      "relative shrink-0 overflow-hidden rounded-md border border-border text-foreground shadow-sm transition-all duration-150",
-                      !currentSlide?.background && "bg-background",
-                    )}
-                  >
-                    {orderedBoxes.map((box) => {
-                      const isTarget = box.id === selectedBoxId
-                      const isDragging = draggingBoxId === box.id
-                      if (isImageBox(box)) {
+                {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: non-focusable backdrop; click resets mode/scope, keyboard equivalent handled by global Esc binding */}
+                <div
+                  className="flex-1 overflow-auto p-8"
+                  onClick={() => {
+                    setMode("NORMAL")
+                    setScope("BASE")
+                  }}
+                >
+                  <div className="flex min-h-full min-w-full items-center justify-center">
+                    {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: slide canvas is not a focus stop; click resets editor state, Esc handled by global binding */}
+                    <div
+                      style={{
+                        width: LOGICAL_WIDTH,
+                        height: LOGICAL_HEIGHT,
+                        transform: `scale(${zoom / 100})`,
+                        transformOrigin: "center center",
+                        ...(currentSlide?.background
+                          ? { backgroundColor: currentSlide.background }
+                          : {}),
+                      }}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        if (mode === "INSERT") setMode("NORMAL")
+                        setScope("BASE")
+                      }}
+                      className={cn(
+                        "relative shrink-0 overflow-hidden rounded-md border border-border text-foreground shadow-sm transition-all duration-150",
+                        !currentSlide?.background && "bg-background",
+                      )}
+                    >
+                      {orderedBoxes.map((box) => {
+                        const isTarget = box.id === selectedBoxId
+                        const isDragging = draggingBoxId === box.id
+                        if (isImageBox(box)) {
+                          return (
+                            <FreeFormImageBox
+                              key={box.id}
+                              box={box}
+                              isTarget={isTarget}
+                              isDragging={isDragging}
+                              onMouseDown={(e) => handleBoxMouseDown(e, box)}
+                            />
+                          )
+                        }
+                        const isTextScope = isTarget && scope === "TEXT"
+                        const isInserting = isTarget && mode === "INSERT"
                         return (
-                          <FreeFormImageBox
+                          <FreeFormTextBox
                             key={box.id}
                             box={box}
                             isTarget={isTarget}
+                            isTextScope={isTextScope}
+                            isInserting={isInserting}
                             isDragging={isDragging}
+                            textCursor={
+                              isTextScope || isInserting ? textCursor : 0
+                            }
+                            visualTextRange={
+                              isTextScope ? visualTextRange : null
+                            }
                             onMouseDown={(e) => handleBoxMouseDown(e, box)}
+                            onDoubleClick={(e) => {
+                              e.stopPropagation()
+                              setSelectedBoxId(box.id)
+                              setScope("TEXT")
+                              setMode("INSERT")
+                            }}
+                            onChangeText={(nextText) =>
+                              updateBox(box.id, { text: nextText }, false)
+                            }
+                            onCursorSync={(pos) => setTextCursor(pos)}
                           />
                         )
-                      }
-                      const isTextScope = isTarget && scope === "TEXT"
-                      const isInserting = isTarget && mode === "INSERT"
-                      return (
-                        <FreeFormTextBox
-                          key={box.id}
-                          box={box}
-                          isTarget={isTarget}
-                          isTextScope={isTextScope}
-                          isInserting={isInserting}
-                          isDragging={isDragging}
-                          textCursor={
-                            isTextScope || isInserting ? textCursor : 0
-                          }
-                          visualTextRange={isTextScope ? visualTextRange : null}
-                          onMouseDown={(e) => handleBoxMouseDown(e, box)}
-                          onDoubleClick={(e) => {
-                            e.stopPropagation()
-                            setSelectedBoxId(box.id)
-                            setScope("TEXT")
-                            setMode("INSERT")
-                          }}
-                          onChangeText={(nextText) =>
-                            updateBox(box.id, { text: nextText }, false)
-                          }
-                          onCursorSync={(pos) => setTextCursor(pos)}
-                        />
-                      )
-                    })}
+                      })}
+                    </div>
                   </div>
                 </div>
-              </div>
-              {activeWhichKey && (
-                <WhichKeyPopup
-                  whichKey={activeWhichKey}
-                  isPinned={whichKey === null && showKeymapGuide}
-                  onClose={() => setShowKeymapGuide(false)}
-                />
-              )}
-              <div className="z-10 flex items-center justify-between border-t border-border bg-secondary px-3 py-1.5 backdrop-blur-md">
-                <div className="flex items-center gap-2 text-xs font-medium">
-                  <ModeBadge mode={mode} />
-                  <ScopeBadge scope={scope} />
-                  {cloudConflict && (
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
-                          <span
-                            className={cn(
-                              "rounded border px-1.5 py-0.5 text-xs font-medium",
-                              "border-destructive/30 bg-destructive/10 text-destructive",
-                              "uppercase",
-                            )}
-                          >
-                            Conflict
-                          </span>
-                        }
-                      />
-                      <TooltipContent>
-                        The cloud record changed since your last sync. Saving
-                        now would ask how to resolve it.
-                      </TooltipContent>
-                    </Tooltip>
-                  )}
-                  {hasUnsavedChanges && (
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
-                          <span
-                            className={cn(
-                              "rounded border px-1.5 py-0.5 text-xs font-medium",
-                              "border-chart-2/30 bg-chart-2/15 text-chart-2",
-                              "uppercase",
-                            )}
-                          >
-                            Dirty
-                          </span>
-                        }
-                      />
-                      <TooltipContent>
-                        Unwritten changes (:w writes to cloud)
-                      </TooltipContent>
-                    </Tooltip>
-                  )}
-                  {mode === "COMMAND" ? (
-                    <span
-                      ref={cmdLineRef}
-                      className="relative text-foreground font-mono font-semibold"
-                    >
-                      {(() => {
-                        const len = commandBuffer.length
-                        const vis = commandVisual
-                        const hlFrom = vis
-                          ? vis.linewise
-                            ? 0
-                            : Math.min(vis.anchor, commandCursor)
-                          : 0
-                        const hlTo = vis
-                          ? vis.linewise
-                            ? len
-                            : Math.max(vis.anchor, commandCursor) + 1
-                          : 0
-                        return (
-                          <>
-                            :{hlFrom > 0 && commandBuffer.slice(0, hlFrom)}
-                            {hlFrom < hlTo && (
-                              <span className="rounded-xs bg-primary/25">
-                                {commandBuffer.slice(hlFrom, hlTo)}
-                              </span>
-                            )}
-                            {commandBuffer.slice(hlTo)}
-                          </>
-                        )
-                      })()}
-                      {cmdCaretBox && (
-                        <span
-                          className={
-                            commandVimMode === "insert" && !commandVisual
-                              ? "minivim-cmd-caret minivim-cmd-caret--bar"
-                              : "minivim-cmd-caret"
+                {activeWhichKey && (
+                  <WhichKeyPopup
+                    whichKey={activeWhichKey}
+                    isPinned={whichKey === null && showKeymapGuide}
+                    onClose={() => setShowKeymapGuide(false)}
+                  />
+                )}
+                <div className="z-10 flex items-center justify-between border-t border-border bg-secondary px-3 py-1.5 backdrop-blur-md">
+                  <div className="flex items-center gap-2 text-xs font-medium">
+                    <ModeBadge mode={mode} />
+                    <ScopeBadge scope={scope} />
+                    {cloudConflict && (
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <span
+                              className={cn(
+                                "rounded border px-1.5 py-0.5 text-xs font-medium",
+                                "border-destructive/30 bg-destructive/10 text-destructive",
+                                "uppercase",
+                              )}
+                            >
+                              Conflict
+                            </span>
                           }
-                          style={{
-                            left: cmdCaretBox.x,
-                            width: cmdCaretBox.w,
-                            height: cmdCaretBox.h,
-                          }}
                         />
-                      )}
-                    </span>
-                  ) : (
-                    <>
-                      {(countBuffer || pendingKey || pendingOperator) && (
-                        <span className="rounded border border-border bg-background/70 px-1.5 py-0.5 text-foreground">
-                          {countBuffer}
-                          {pendingOperator}
-                          {pendingKey}
-                        </span>
-                      )}
-                      {statusMessage && (
-                        <span
-                          className={cn(
-                            "max-w-md truncate",
-                            isErrorStatus
-                              ? "font-medium text-destructive"
-                              : "text-accent-foreground",
-                          )}
-                        >
-                          {statusMessage}
-                        </span>
-                      )}
-                    </>
-                  )}
-                </div>
-                <div className="flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7"
-                    onClick={zoomOut}
-                    disabled={zoom <= 40}
-                    title="Zoom out (-)"
-                  >
-                    <Minus className="h-3.5 w-3.5" />
-                  </Button>
-                  <button
-                    type="button"
-                    onClick={resetZoom}
-                    title="Reset zoom to 100% (0)"
-                    className="min-w-14 rounded px-1.5 py-0.5 text-center font-mono text-xs tabular-nums text-secondary-foreground hover:bg-background/50"
-                  >
-                    {zoom}%
-                  </button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7"
-                    onClick={zoomIn}
-                    disabled={zoom >= 200}
-                    title="Zoom in (+)"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </Button>
-                  {zoom !== 100 && (
+                        <TooltipContent>
+                          The cloud record changed since your last sync. Saving
+                          now would ask how to resolve it.
+                        </TooltipContent>
+                      </Tooltip>
+                    )}
+                    {hasUnsavedChanges && (
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <span
+                              className={cn(
+                                "rounded border px-1.5 py-0.5 text-xs font-medium",
+                                "border-chart-2/30 bg-chart-2/15 text-chart-2",
+                                "uppercase",
+                              )}
+                            >
+                              Dirty
+                            </span>
+                          }
+                        />
+                        <TooltipContent>
+                          Unwritten changes (:w writes to cloud)
+                        </TooltipContent>
+                      </Tooltip>
+                    )}
+                    {mode === "COMMAND" ? (
+                      <span
+                        ref={cmdLineRef}
+                        className="relative text-foreground font-mono font-semibold"
+                      >
+                        {(() => {
+                          const len = commandBuffer.length
+                          const vis = commandVisual
+                          const hlFrom = vis
+                            ? vis.linewise
+                              ? 0
+                              : Math.min(vis.anchor, commandCursor)
+                            : 0
+                          const hlTo = vis
+                            ? vis.linewise
+                              ? len
+                              : Math.max(vis.anchor, commandCursor) + 1
+                            : 0
+                          return (
+                            <>
+                              :{hlFrom > 0 && commandBuffer.slice(0, hlFrom)}
+                              {hlFrom < hlTo && (
+                                <span className="rounded-xs bg-primary/25">
+                                  {commandBuffer.slice(hlFrom, hlTo)}
+                                </span>
+                              )}
+                              {commandBuffer.slice(hlTo)}
+                            </>
+                          )
+                        })()}
+                        {cmdCaretBox && (
+                          <span
+                            className={
+                              commandVimMode === "insert" && !commandVisual
+                                ? "minivim-cmd-caret minivim-cmd-caret--bar"
+                                : "minivim-cmd-caret"
+                            }
+                            style={{
+                              left: cmdCaretBox.x,
+                              width: cmdCaretBox.w,
+                              height: cmdCaretBox.h,
+                            }}
+                          />
+                        )}
+                      </span>
+                    ) : (
+                      <>
+                        {(countBuffer || pendingKey || pendingOperator) && (
+                          <span className="rounded border border-border bg-background/70 px-1.5 py-0.5 text-foreground">
+                            {countBuffer}
+                            {pendingOperator}
+                            {pendingKey}
+                          </span>
+                        )}
+                        {statusMessage && (
+                          <span
+                            className={cn(
+                              "max-w-md truncate",
+                              isErrorStatus
+                                ? "font-medium text-destructive"
+                                : "text-accent-foreground",
+                            )}
+                          >
+                            {statusMessage}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1">
                     <Button
                       variant="ghost"
                       size="icon"
                       className="h-7 w-7"
-                      onClick={resetZoom}
-                      title="Reset zoom (0)"
+                      onClick={zoomOut}
+                      disabled={zoom <= 40}
+                      title="Zoom out (-)"
                     >
-                      <RotateCcw className="h-3.5 w-3.5" />
+                      <Minus className="h-3.5 w-3.5" />
                     </Button>
-                  )}
-                  <div className="mx-1 h-4 w-px bg-border" />
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7"
-                    onClick={() => setIsPresenting(true)}
-                    title="Present (:present)"
-                  >
-                    <Maximize2 className="h-3.5 w-3.5" />
-                  </Button>
+                    <button
+                      type="button"
+                      onClick={resetZoom}
+                      title="Reset zoom to 100% (0)"
+                      className="min-w-14 rounded px-1.5 py-0.5 text-center font-mono text-xs tabular-nums text-secondary-foreground hover:bg-background/50"
+                    >
+                      {zoom}%
+                    </button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      onClick={zoomIn}
+                      disabled={zoom >= 200}
+                      title="Zoom in (+)"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </Button>
+                    {zoom !== 100 && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        onClick={resetZoom}
+                        title="Reset zoom (0)"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                    <div className="mx-1 h-4 w-px bg-border" />
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      onClick={() => setIsPresenting(true)}
+                      title="Present (:present)"
+                    >
+                      <Maximize2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
                 </div>
               </div>
-            </div>
-          </ResizablePanel>
-        </ResizablePanelGroup>
-      </main>
-      <div className="hidden print:block">
-        {slides.map((slide, idx) => {
-          const sorted = [...slide.boxes].sort((a, b) => a.zIndex - b.zIndex)
-          return (
+            </ResizablePanel>
+          </ResizablePanelGroup>
+        </main>
+        <div className="hidden print:block">
+          {slides.map((slide, idx) => {
+            const sorted = [...slide.boxes].sort((a, b) => a.zIndex - b.zIndex)
+            return (
+              <div
+                key={slide.id}
+                style={{
+                  width: LOGICAL_WIDTH,
+                  height: LOGICAL_HEIGHT,
+                  breakAfter: idx < slides.length - 1 ? "page" : "auto",
+                  ...(slide.background
+                    ? { backgroundColor: slide.background }
+                    : {}),
+                }}
+                className={cn(
+                  "relative overflow-hidden text-foreground",
+                  !slide.background && "bg-background",
+                )}
+              >
+                {sorted.map((box) => (
+                  <StaticSlideBox key={box.id} box={box} />
+                ))}
+              </div>
+            )
+          })}
+        </div>
+        {isPresenting && currentSlide && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-popover p-6 print:hidden">
             <div
-              key={slide.id}
               style={{
                 width: LOGICAL_WIDTH,
                 height: LOGICAL_HEIGHT,
-                breakAfter: idx < slides.length - 1 ? "page" : "auto",
-                ...(slide.background
-                  ? { backgroundColor: slide.background }
+                ...(currentSlide.background
+                  ? { backgroundColor: currentSlide.background }
                   : {}),
               }}
               className={cn(
-                "relative overflow-hidden text-foreground",
-                !slide.background && "bg-background",
+                "relative overflow-hidden rounded-md border border-border text-foreground shadow-2xl scale-110",
+                !currentSlide.background && "bg-background",
               )}
             >
-              {sorted.map((box) => (
+              {orderedBoxes.map((box) => (
                 <StaticSlideBox key={box.id} box={box} />
               ))}
             </div>
-          )
-        })}
-      </div>
-      {isPresenting && currentSlide && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-popover p-6 print:hidden">
-          <div
-            style={{
-              width: LOGICAL_WIDTH,
-              height: LOGICAL_HEIGHT,
-              ...(currentSlide.background
-                ? { backgroundColor: currentSlide.background }
-                : {}),
-            }}
-            className={cn(
-              "relative overflow-hidden rounded-md border border-border text-foreground shadow-2xl scale-110",
-              !currentSlide.background && "bg-background",
-            )}
-          >
-            {orderedBoxes.map((box) => (
-              <StaticSlideBox key={box.id} box={box} />
-            ))}
+            <p className="fixed bottom-4 right-6 rounded-md border border-border bg-secondary/80 px-3 py-1.5 text-xs text-secondary-foreground">
+              {activeSlideIndex + 1} / {slides.length}
+            </p>
           </div>
-          <p className="fixed bottom-4 right-6 rounded-md border border-border bg-secondary/80 px-3 py-1.5 text-xs text-secondary-foreground">
-            {activeSlideIndex + 1} / {slides.length}
-          </p>
-        </div>
-      )}
+        )}
+      </MirrorContext.Provider>
     </>
   )
 }
@@ -1250,7 +1331,18 @@ function FreeFormImageBox({
   isDragging: boolean
   onMouseDown: (e: React.MouseEvent) => void
 }) {
+  const mirrorResolution = useMirrorResolution()
+  const mirrors = mirrorResolution?.mirrors ?? null
+  const mirrored = isMirroredSrc(box.src, mirrors)
+  const src = resolveImageUrl(box.src, mirrors)
+  // Failure state is keyed to the resolved URL: a refreshed mirror map
+  // brings a new src, which gets its own chance to load.
+  const [viewedSrc, setViewedSrc] = useState(src)
   const [failed, setFailed] = useState(false)
+  if (viewedSrc !== src) {
+    setViewedSrc(src)
+    setFailed(false)
+  }
   return (
     <button
       type="button"
@@ -1280,10 +1372,21 @@ function FreeFormImageBox({
         </div>
       ) : (
         <img
-          src={box.src}
+          src={src}
           alt={box.alt ?? ""}
           draggable={false}
-          onError={() => setFailed(true)}
+          // Mirror URLs are ours (CORS-safe): load them cross-origin so
+          // the HTTP cache entry stays usable by the preview canvas.
+          crossOrigin={mirrored ? "anonymous" : undefined}
+          onError={() => {
+            // A dead mirror URL (expired presign) refreshes the map once
+            // per failure episode; a still-failing fresh URL settles here.
+            if (mirrored) mirrorResolution?.onMirrorExpired()
+            setFailed(true)
+          }}
+          onLoad={() => {
+            if (mirrored) mirrorResolution?.onMirrorLoaded()
+          }}
           className="pointer-events-none h-auto w-full select-none"
         />
       )}

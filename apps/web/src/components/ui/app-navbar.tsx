@@ -13,12 +13,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { profileFullName, useProfile } from "@/hooks/use-profile"
 import { useSignOut } from "@/hooks/use-sign-out"
 
 export function AppNavbar() {
   const navigate = useNavigate()
   const { user } = useRouteContext({ from: "/_authenticated" })
   const signOut = useSignOut()
+  const { data: profile } = useProfile(user.id)
+  // Names replace the generic label; users without names keep it.
+  const displayName = profileFullName(profile) ?? "My Account"
 
   function handleOpenSettings() {
     void navigate({ to: "/settings" })
@@ -39,6 +43,7 @@ export function AppNavbar() {
 
       <UserDropdownMenu
         email={user.email}
+        name={displayName}
         onSignOut={() => void signOut()}
         onOpenSettings={handleOpenSettings}
       />
@@ -48,12 +53,14 @@ export function AppNavbar() {
 
 type UserDropdownMenuProps = {
   email: string | undefined
+  name: string
   onSignOut: () => void
   onOpenSettings: () => void
 }
 
 function UserDropdownMenu({
   email,
+  name,
   onSignOut,
   onOpenSettings,
 }: UserDropdownMenuProps) {
@@ -66,7 +73,9 @@ function UserDropdownMenu({
       <DropdownMenuContent className="max-w-40 w-full min-w-40">
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex flex-col items-start gap-0 font-medium">
-            My Account
+            <span className="max-w-full truncate" title={name}>
+              {name}
+            </span>
             {email && (
               <span className="text-xs font-normal text-muted-foreground truncate text-ellipsis w-full">
                 {email}

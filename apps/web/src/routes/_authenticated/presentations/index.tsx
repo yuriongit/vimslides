@@ -151,33 +151,42 @@ function Presentations() {
     },
   })
 
+  // The empty state renders bare: no sidebar is mounted, visible, or
+  // holding layout space until the account has a presentation. The
+  // navbar's account menu stays reachable either way.
+  const list = (
+    <PresentationsList
+      user={user.user}
+      presentations={presentationsQuery.data ?? []}
+      orderBy={orderBy}
+      onOrderChange={setOrderBy}
+      defaultLayout={settings?.default_view}
+      importFn={presentationImportMutation.mutateAsync}
+      syncFn={async () => {
+        const { data } = await presentationsQuery.refetch({
+          throwOnError: true,
+        })
+        return data ?? []
+      }}
+      createFn={presentationCreateMutation.mutateAsync}
+      deleteFn={presentationDeleteMutation.mutateAsync}
+      updateFn={presentationUpdateMutation.mutateAsync}
+    />
+  )
+
   return (
     <div className="flex flex-col items-center justify-center">
       {presentationsQuery.isLoading || settingsQuery.isLoading ? (
         <Loading />
       ) : presentationsQuery.isError ? (
         <p>{`Error: ${presentationsQuery.error.message}`}</p>
-      ) : (
+      ) : (presentationsQuery.data ?? []).length >= 1 ? (
         <SidebarProvider defaultOpen={settings?.sidebar_open ?? true}>
           <AppSidebar />
-          <PresentationsList
-            user={user.user}
-            presentations={presentationsQuery.data ?? []}
-            orderBy={orderBy}
-            onOrderChange={setOrderBy}
-            defaultLayout={settings?.default_view}
-            importFn={presentationImportMutation.mutateAsync}
-            syncFn={async () => {
-              const { data } = await presentationsQuery.refetch({
-                throwOnError: true,
-              })
-              return data ?? []
-            }}
-            createFn={presentationCreateMutation.mutateAsync}
-            deleteFn={presentationDeleteMutation.mutateAsync}
-            updateFn={presentationUpdateMutation.mutateAsync}
-          />
+          {list}
         </SidebarProvider>
+      ) : (
+        list
       )}
     </div>
   )

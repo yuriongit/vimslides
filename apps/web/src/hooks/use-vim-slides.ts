@@ -14,10 +14,17 @@ import {
   type VimMode,
 } from "@/components/services/presentations/canvas/vim-slides.types"
 import {
+  getPresentationDirtyMeta,
   setPresentationConflict,
   setPresentationDirty,
 } from "@/hooks/use-dirty-presentations"
 import { downloadPresentationSlides } from "@/lib/presentation-export"
+import { generatePresentationPreview } from "@/lib/preview-thumbnail"
+import {
+  SLIDE_LOGICAL_HEIGHT as LOGICAL_HEIGHT,
+  SLIDE_LOGICAL_WIDTH as LOGICAL_WIDTH,
+} from "@/lib/slide-layout"
+import type { MirrorMap } from "@/lib/slide-mirrors"
 import {
   BRACKET_OBJECTS,
   bracketObjectBounds,
@@ -30,8 +37,9 @@ import {
   wordForward,
   wordObjectBounds,
 } from "@/lib/vim-text"
-export const LOGICAL_WIDTH = 960
-export const LOGICAL_HEIGHT = 540
+
+export { LOGICAL_HEIGHT, LOGICAL_WIDTH }
+
 const SMALL_STEP = 8
 const LARGE_STEP = 48
 const MEGA_STEP = 128
@@ -82,6 +90,10 @@ interface UseVimSlidesOptions {
   presentationId: string
   initialTitle?: string
   cloudSlides?: Slide[]
+  /** Preview hash of the last successful thumbnail; null until one exists. */
+  initialPreviewHash?: string | null
+  /** Ready mirrors for the slides' image srcs (presentation GET shape). */
+  initialMirrors?: MirrorMap
   cloudLastModified?: string | null
   onCloudWrite?: (
     slides: Slide[],
@@ -708,6 +720,8 @@ export function useVimSlides({
   presentationId,
   initialTitle = "Untitled Presentation",
   cloudSlides,
+  initialPreviewHash = null,
+  initialMirrors,
   cloudLastModified,
   onCloudWrite,
   onExitToDashboard,
@@ -722,6 +736,17 @@ export function useVimSlides({
     string | null
   >(cloudLastModified ?? null)
   const syncedLastModifiedRef = useRef(syncedLastModified)
+  // Preview hash of the last successful thumbnail; the save path compares
+  // against it so unchanged first slides skip regeneration. Updated only
+  // after the confirm succeeds, so failures retry on the next save.
+  const previewHashRef = useRef<string | null>(initialPreviewHash)
+  // Ready mirrors for the slides' images, kept current with the
+  // presentation GET so the save-time preview generation resolves through
+  // them (a ref, not state: nothing renders from it).
+  const mirrorsRef = useRef<MirrorMap>(initialMirrors ?? {})
+  useEffect(() => {
+    mirrorsRef.current = initialMirrors ?? {}
+  }, [initialMirrors])
   const setSyncedLastModified = useCallback((value: string | null) => {
     syncedLastModifiedRef.current = value
     setSyncedLastModifiedState(value)
@@ -952,13 +977,44 @@ export function useVimSlides({
           return "cancelled"
         }
         applyCloudState(result.slides, result.lastModified)
+        if (result.status === "saved") {
+          // Fire-and-forget: the preview thumbnail never delays or fails
+          // the save that produced it. Hash-gated against the last
+          // successful preview, so unchanged first slides skip the draw.
+          generatePresentationPreview({
+            presentationId,
+            slides: snapshot,
+            currentHash: previewHashRef.current,
+            mirrors: mirrorsRef.current,
+            onStored: ({ hash, lastModified }) => {
+              previewHashRef.current = hash
+              // The confirm bumped cloud's last_modified (the DB trigger
+              // fires on every update). Adopt it as the sync point — and
+              // refresh a dirty deck's registry entry — so our own bump
+              // is never mistaken for a remote change.
+              setSyncedLastModified(lastModified)
+              if (getPresentationDirtyMeta(presentationId)) {
+                setPresentationDirty(presentationId, true, {
+                  lastModified,
+                })
+              }
+            },
+          })
+        }
         return result.status
       } catch {
         showStatus("E212: Can't write to cloud (changes kept locally)", true)
         return "cancelled"
       }
     },
-    [applyCloudState, lastSavedSnapshot, onCloudWrite, showStatus],
+    [
+      applyCloudState,
+      lastSavedSnapshot,
+      onCloudWrite,
+      presentationId,
+      setSyncedLastModified,
+      showStatus,
+    ],
   )
   const discardLocalChanges = useCallback(() => {
     // Unsaved buffer edits live only in memory; dropping the registry flags

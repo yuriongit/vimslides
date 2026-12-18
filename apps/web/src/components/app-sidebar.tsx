@@ -28,6 +28,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
+import { profileFullName, useProfile } from "@/hooks/use-profile"
 import { useSignOut } from "@/hooks/use-sign-out"
 
 const data = {
@@ -53,8 +54,16 @@ export function AppSidebar(props: ComponentProps<typeof Sidebar>) {
   const { user } = useRouteContext({ from: "/_authenticated" })
   const navigate = useNavigate()
   const signOut = useSignOut()
+  const { data: profile } = useProfile(user.id)
   const email = user.email ?? ""
-  const initial = (email.charAt(0) || "?").toUpperCase()
+  // Names replace the generic label; users without names keep it. Never
+  // null/undefined/empty.
+  const displayName = profileFullName(profile) ?? "My Account"
+  const initial = (
+    profile?.first_name?.charAt(0)
+    || email.charAt(0)
+    || "?"
+  ).toUpperCase()
 
   return (
     <Sidebar {...props} className="mr-2.5">
@@ -93,8 +102,11 @@ export function AppSidebar(props: ComponentProps<typeof Sidebar>) {
                   {initial}
                 </span>
                 <span className="grid min-w-0 flex-1 text-left leading-tight">
-                  <span className="truncate text-sm font-medium">
-                    My Account
+                  <span
+                    className="truncate text-sm font-medium"
+                    title={displayName}
+                  >
+                    {displayName}
                   </span>
                   <span className="truncate text-xs text-muted-foreground">
                     {email}
@@ -109,7 +121,9 @@ export function AppSidebar(props: ComponentProps<typeof Sidebar>) {
               >
                 <DropdownMenuGroup>
                   <DropdownMenuLabel className="flex flex-col items-start gap-0 font-medium">
-                    My Account
+                    <span className="max-w-full truncate" title={displayName}>
+                      {displayName}
+                    </span>
                     {email && (
                       <span className="w-full truncate text-xs font-normal text-muted-foreground">
                         {email}
