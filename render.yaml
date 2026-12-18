@@ -1,0 +1,56 @@
+# Render Blueprint for VimSlides: the Elysia/Bun API and the Vite SPA (served as a web service
+# with SPA fallback, not a static site). Secrets use `sync: false` and are set in Render.
+services:
+  - type: web
+    name: vimslides-api
+    runtime: node
+    plan: free
+    region: virginia
+    repo: https://github.com/yuriongit/vimslides
+    branch: main
+    buildCommand: bun install --frozen-lockfile && bun run build:api
+    startCommand: bun run start:api
+    autoDeployTrigger: commit
+    envVars:
+      - key: BUN_VERSION
+        value: 1.4.5
+      - key: FRONTEND_URL
+        value: https://vimslides.onrender.com
+      - key: S3_REGION
+        value: us-east-1
+      - key: S3_BUCKET
+        value: vimslides-assets-prod
+      - key: S3_PUBLIC_URL
+        value: https://vimslides-assets-prod.s3.us-east-1.amazonaws.com
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_JWKS_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+
+  - type: web
+    name: vimslides
+    runtime: node
+    plan: free
+    region: virginia
+    repo: https://github.com/yuriongit/vimslides
+    branch: main
+    buildCommand: bun install --frozen-lockfile && bun run build:web
+    startCommand: bun run start:web
+    autoDeployTrigger: commit
+    envVars:
+      - key: BUN_VERSION
+        value: 1.4.5
+      - key: VITE_API_URL
+        value: https://vimslides-api.onrender.com
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY
+        sync: false

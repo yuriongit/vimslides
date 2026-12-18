@@ -159,6 +159,31 @@ null names.
   is written directly so the sidebar and dashboard update immediately, without a reload.
   Email, password, avatar, and account deletion are future additions to that section.
 
+## Deployment
+
+Production runs on Render (workspace `My Workspace`) as two Free web services declared in
+`render.yaml` (Node runtime with Bun from the root `bun.lock`; `rootDir` is the repo root):
+
+- `vimslides-api` → `https://vimslides-api.onrender.com`: build `bun install --frozen-lockfile &&
+  bun run build:api`, start `bun run start:api`. Env (Render sets `NODE_ENV=production` itself at
+  runtime, which activates the `MIRROR_ALLOW_PRIVATE_HOSTS` startup guard — don't set either var):
+  `FRONTEND_URL=https://vimslides.onrender.com`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`,
+  `SUPABASE_JWKS_URL`, `SUPABASE_SERVICE_ROLE_KEY` (without it mirroring stays disabled), and S3
+  (`S3_REGION=us-east-1`, `S3_BUCKET=vimslides-assets-prod`,
+  `S3_PUBLIC_URL=https://vimslides-assets-prod.s3.us-east-1.amazonaws.com`,
+  `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` from the scoped `vimslides-s3-uploader` IAM user).
+  Leave `S3_ENDPOINT` unset in production (real AWS).
+- `vimslides` → `https://vimslides.onrender.com`: build `bun run build:web`, start
+  `bun run start:web` (`serve -s dist -l $PORT`, SPA fallback to `index.html`, binds all interfaces
+  — a web service, not a static site). `VITE_API_URL`, `VITE_SUPABASE_URL`, and
+  `VITE_SUPABASE_PUBLISHABLE_KEY` are baked in at build time.
+
+There is no `/health` route (auth middleware returns 401), so both rely on Render's default TCP
+health check. `vimslides-assets-prod` bucket CORS must allow the frontend origin with
+`GET`/`PUT`/`HEAD` for presigned asset uploads, preview uploads/reads, and mirrors; the
+`VimSlidesS3Access` policy is scoped to `previews/`, `mirrors/`, and `users/` prefixes plus
+`s3:ListBucket` for the startup bucket check.
+
 ## Generated files
 
 Do not hand-edit generated files:
