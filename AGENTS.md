@@ -169,8 +169,9 @@ Production runs on Render (workspace `My Workspace`) as two Free web services de
   runtime, which activates the `MIRROR_ALLOW_PRIVATE_HOSTS` startup guard — don't set either var):
   `FRONTEND_URL=https://vimslides.onrender.com`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`,
   `SUPABASE_JWKS_URL`, `SUPABASE_SERVICE_ROLE_KEY` (without it mirroring stays disabled), and S3
-  (`S3_REGION=us-east-1`, `S3_BUCKET=vimslides-assets-prod`,
-  `S3_PUBLIC_URL=https://vimslides-assets-prod.s3.us-east-1.amazonaws.com`,
+  (`S3_REGION=us-east-2` — the bucket lives in Ohio, not us-east-1,
+  `S3_BUCKET=vimslides-assets-prod`,
+  `S3_PUBLIC_URL=https://vimslides-assets-prod.s3.us-east-2.amazonaws.com`,
   `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` from the scoped `vimslides-s3-uploader` IAM user).
   Leave `S3_ENDPOINT` unset in production (real AWS).
 - `vimslides` → `https://vimslides.onrender.com`: build `bun run build:web`, start
