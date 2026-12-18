@@ -15,6 +15,7 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command"
+import { RouteCommandItems } from "@/components/ui/route-command-bar"
 import { formatDate } from "@/utils/format-date"
 
 export function usePresentationsViewBar(
@@ -60,16 +61,23 @@ export function PresentationsCmdBar({
   const [activePicker, setActivePicker] = useState<PickerCommand | null>(null)
   const [search, setSearch] = useState("")
 
-  // A command that accepts typed arguments, matched when the input is
-  // `<name> <args>`, e.g. `:order mod asc` (the leading colon is optional).
+  // A command that accepts typed arguments, matched by its name or an alias
+  // when the input is `<name> <args>`, e.g. `:order mod asc` (the leading
+  // colon is optional).
   const normalizedSearch = search.startsWith(":") ? search : `:${search}`
-  const argCommand =
-    commands.find(
-      (command): command is ActionCommand =>
-        command.kind === "action"
-        && command.apply !== undefined
-        && normalizedSearch.startsWith(`${command.name} `),
-    ) ?? null
+  let argCommand: ActionCommand | null = null
+  let argMatchedName = ""
+  for (const command of commands) {
+    if (command.kind !== "action" || command.apply === undefined) continue
+    const match = [command.name, ...(command.aliases ?? [])].find((name) =>
+      normalizedSearch.startsWith(`${name} `),
+    )
+    if (match) {
+      argCommand = command
+      argMatchedName = match
+      break
+    }
+  }
 
   // Covers every way the bar can close (Escape, outside click, :q, a pick)
   useEffect(() => {
@@ -196,7 +204,7 @@ export function PresentationsCmdBar({
                       value={search}
                       onSelect={() => {
                         argCommand.apply?.(
-                          normalizedSearch.slice(argCommand.name.length + 1),
+                          normalizedSearch.slice(argMatchedName.length + 1),
                         )
                         onOpenChange(false)
                       }}
@@ -212,11 +220,16 @@ export function PresentationsCmdBar({
                   <CommandSeparator />
                 </>
               ) : null}
+              <CommandGroup heading="Go to">
+                <RouteCommandItems onNavigate={() => onOpenChange(false)} />
+              </CommandGroup>
+              <CommandSeparator />
               <CommandGroup heading="Presentations">
                 {commands.map((command) => (
                   <CommandItem
                     key={command.name}
                     value={command.name}
+                    keywords={command.aliases}
                     onSelect={() => handleSelectCommand(command)}
                   >
                     <div className="flex flex-col">

@@ -83,7 +83,7 @@ function ToggleGroupItem({ className, ...props }: ToggleGroupItemProps) {
     <ItemPrimitive
       data-slot="toggle-group-item"
       className={cn(
-        "inline-flex min-w-0 items-center justify-center gap-2 rounded-md px-3 text-sm font-medium text-muted-foreground outline-none transition-[color,background-color,box-shadow] duration-150 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-pressed:bg-background data-pressed:text-foreground data-pressed:shadow-xs [[data-size=sm]_&]:h-7 [[data-size=default]_&]:h-9 [[data-size=lg]_&]:h-11 [[data-variant=outline]_&]:data-pressed:bg-primary/10 [[data-variant=outline]_&]:data-pressed:text-primary motion-reduce:transition-none [&_svg]:size-4",
+        "inline-flex min-w-0 cursor-pointer items-center justify-center gap-2 rounded-md px-3 text-sm font-medium text-muted-foreground outline-none transition-[color,background-color,box-shadow] duration-150 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-pressed:bg-background data-pressed:text-foreground data-pressed:shadow-xs [[data-size=sm]_&]:h-7 [[data-size=default]_&]:h-9 [[data-size=lg]_&]:h-11 [[data-variant=outline]_&]:data-pressed:bg-primary/10 [[data-variant=outline]_&]:data-pressed:text-primary motion-reduce:transition-none [&_svg]:size-4",
         className,
       )}
       {...props}

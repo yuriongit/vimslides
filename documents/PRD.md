@@ -66,7 +66,7 @@ v1 lets a logged-in user build a multi-slide deck of text boxes using only the k
 - Images, shapes and code blocks. Text boxes only.
 - Collaboration, themes, transitions, presenter notes and share links.
 - Import from PowerPoint or Google Slides.
-- Grid snapping, move counts, box width rules and resizing.
+- Grid snapping, box width rules and resizing.
 - Selecting several boxes in visual mode.
 - Groups.
 
@@ -76,12 +76,18 @@ Every interaction in v1 is a key sequence, so this section defines the sequences
 
 **Moving a box.** There are two step sizes, borrowed from Vim's own jump motions. The curly braces `{` `}` move a box a large step and the parentheses `(` `)` move it a small step, because in Vim the curly braces travel further than the parentheses. The first key sets the axis and direction: `j` moves the box down and `k` moves it up. The next key sets the step size, for example `j` then `{` for a large step down. There is no grid snapping in v1, and counts (moving a box by a given number of steps) come later. Horizontal movement is not yet defined, see open questions.
 
+> As built (Dec 2026): the two-step scheme was replaced. `h j k l` nudge the selected box directly, with a count scaling the step, and `f`/`g` right after a move boost the step to 48px and 128px. Alignment keys place a box against the slide margins (vertical top/center/bottom, horizontal left/center/right).
+
 **Moving between slides.** From the base scope, reached with `gg` from any deeper scope, uppercase `S` (key not final) moves between slides by a count, for example four slides down. The slide itself is not a scope.
+
+> As built (Dec 2026): slides navigate with `sj`/`sk` by count and `sg`/`sG` to first/last, reorder with `(` `)`, and move through the slide register: `ds` cuts the current slide (lowercase, matching box `dd`), `yS` yanks it, `ps`/`pS` paste after/before. Marks (`m{a-z0-9}`, `'`) bookmark and jump between slides.
 
 **Text boxes.**
 
 - A box auto-fits its size to its text. Width rules and resizing arrive in a later minor version.
 - Each slide keeps a back-to-front order of its boxes, as Google Slides does. Commands move a box above or below others. Keys are not yet decided.
+
+  > As built (Dec 2026): `]` `[` move one layer forward/back, `}` `{` send to front/back.
 - Visual mode selects text. Selecting several boxes comes later.
 
 **Mouse.** The mouse stays supported for everything. The goal is that the keyboard is faster, not that the mouse is removed.
@@ -117,7 +123,10 @@ Editing is draft-then-save: theme and accent preview live while the draft change
 - **Confirm before cloud writes** — the confirmation prompt on `:w`, `:wq` and `:x`.
 - **Show key hints** — the which-key hint bar shown while composing key sequences.
 - **Use Mini-Vim in all input-areas** — off by default; see the next section.
+- **Open sidebar by default** — whether the dashboard sidebar starts expanded; on by default.
 - **Default list order and view** — how `/presentations` sorts and lays out on load.
+
+`:settings` opens the page from the editor's ex command line and from the dashboard's `:` command bar.
 
 ## Mini-Vim in input areas (added Dec 2026)
 
@@ -129,12 +138,23 @@ Textareas get the newline commands (`j`/`k` visual-line movement, `J`, `o`/`O`, 
 
 The canvas command line supports the same normal and visual keys as part of the editor's modal model, rather than behind the toggle. This is temporary: the command line will move behind the Use Mini-Vim toggle in a later change. Remove this note once that happens.
 
+## Shipped beyond v1 (updated Dec 2026)
+
+The in-app `/docs` pages are the complete, authoritative reference for every key and command below.
+
+- **Ex commands.** The original save/quit set grew to full coverage: styling (`:bold :italic :align :size :color :bullets :bg :front :back :img <url>`), slide management (`:s new|newabove|del|dup|up|down`, `:m <N>`, `:<N>`, `:first/:last/:$`, `:next/:prev`), search and substitution (`/` `?` `n` `N`, `:noh`, `:s` and `:%s` regex replaces), persistence (`:w :wq :x :q :q! :undo :redo`), and export/import (`:export raw|pdf` — alias `:exp` — and `:import <source>` — alias `:imp` — from a local file; Google Slides and PowerPoint import are still later items).
+- **Boxes.** Text and image boxes. `:img <url>` adds an image. Boxes are deleted, cleared, yanked and pasted (`dd cc yy P`) and their z-order is decided: `]` `[` move one layer, `}` `{` send to front/back.
+- **Counts and step boosts.** Most bindings take a count. The planned two-step move scheme (`j{`) was replaced by direct `h j k l` nudges with counts, and a following `f`/`g` boosts the step to 48px/128px.
+- **TEXT scope.** The full Vim engine inside a box: motions (`w b e 0 ^ $ gg G { } % f t`), operators with counts (`d c y gu gU g~`), text objects (word/WORD/paragraph, quote and bracket pairs), visual mode (`v V o`), indent and join, replace and substitute edits, and a shared 50-step undo stack.
+- **Presenting and export.** `:present` fullscreen with `j k gg G` navigation; `:export raw` downloads the deck JSON; `:export pdf` prints one slide per page. Present, print and the dashboard preview share the editor's static box renderer, so what is on the slide dictates what they all show.
+- **Route command bar.** Every signed-in page outside the dashboard and the editor gets a small `:` bar for moving between the parts of the app: `:home` to the dashboard, `:settings`, and `:docs` (the public docs surface it only while signed in). Route commands are a special class, rendered in the accent color, and the dashboard's command bar integrates them instead of stacking a second bar.
+- **Dashboard.** `/presentations` has grid/list layouts, ordering by last-modified or created date, a `:` command bar covering create/open/rename/delete/import/sync/order plus the route commands, and grid cards that show a live first-slide preview rendered by the editor's own slide renderer.
+
 ## After v1
 
 Only one later item has a version attached: box width rules arrive in a later minor version. The rest have no order or version yet.
 
 - Box width rules and resizing, in a later minor version.
-- Move counts, to move a box by a given number of steps in one command.
 - Visual mode across several boxes.
 - Groups of flat elements, with a scope to move through their members.
 - Import from Google Slides, then PowerPoint, built together with further export formats.
@@ -146,8 +166,11 @@ Only one later item has a version attached: box width rules arrive in a later mi
 
 These need a decision before v1 is a buildable spec.
 
-- [ ] **Slide operations.** Which of delete, copy, paste and reorder are normal-mode keys and which are ex commands?
-- [ ] **Horizontal movement.** Do `h` and `l` mirror `j` and `k` when moving a box, and once the direction is set, does `}` differ from `{`?
-- [ ] **Key collisions in the text scope.** In Vim, `gg`, `G`, `gj` and `gk` move to the first line, the last line and by display line. Do the scope keys override these inside a box, or work only in the base scope?
-- [ ] **Undo and drafts in v1.** Undo storage was marked not part of v1. Does that mean undo history is not persisted in v1, and are local drafts still in?
-  - [ ] Answer: Undo history is not apart of v1, and yes local drafts are still in.
+- [x] **Slide operations.** Which of delete, copy, paste and reorder are normal-mode keys and which are ex commands?
+  - [x] Answer: both, settled as built. Slides navigate and reorder with normal-mode keys (`sj sk`, `( )`), cut/yank/paste through the slide register (`ds yS ps pS`), and ex commands `:s` and `:m` handle new/delete/duplicate/move. Delete-slide is `ds`, matching box `dd`.
+- [x] **Horizontal movement.** Do `h` and `l` mirror `j` and `k` when moving a box, and once the direction is set, does `}` differ from `{`?
+  - [x] Answer: `h`/`l` mirror `j`/`k` with counts; the `{`/`(` two-step scheme was dropped in favor of a following `f`/`g` step boost.
+- [x] **Key collisions in the text scope.** In Vim, `gg`, `G`, `gj` and `gk` move to the first line, the last line and by display line. Do the scope keys override these inside a box, or work only in the base scope?
+  - [x] Answer: the scope keys are `gj` (enter) and `gk` (exit) only; inside a box, `gg` and `G` keep their Vim meaning (top/bottom of the box).
+- [x] **Undo and drafts in v1.** Undo storage was marked not part of v1. Does that mean undo history is not persisted in v1, and are local drafts still in?
+  - [x] Answer: Undo history is not apart of v1, and yes local drafts are still in.

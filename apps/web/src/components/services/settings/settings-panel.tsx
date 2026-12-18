@@ -1,14 +1,15 @@
 import type { UseMutateAsyncFunction } from "@tanstack/react-query"
 import { useBlocker } from "@tanstack/react-router"
 import type { UserSettings } from "@vss/shared"
-import { cn } from "cn"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { TableOfContents } from "@/components/ballmac/table-of-contents"
 import { UnsavedChangesDialog } from "@/components/services/presentations/canvas/unsaved-changes-dialog"
-import { SettingsSections } from "@/components/services/settings/settings-sections"
+import {
+  SETTINGS_SECTION_IDS,
+  SettingsSections,
+} from "@/components/services/settings/settings-sections"
 import { useTheme } from "@/components/theme-provider"
 import { Button } from "@/components/ui/button"
-import { Separator } from "@/components/ui/separator"
-import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import { applyUserAccent, hasUserAccentOverride } from "@/lib/user-accent"
@@ -19,11 +20,21 @@ type SettingsPanelProps = {
   saveFn: UseMutateAsyncFunction<UserSettings, Error, UserSettings>
 }
 
+/** Jump links for the "On this page" rail, mirroring the docs viewer. */
+const TOC_ITEMS = [
+  { id: SETTINGS_SECTION_IDS[0], title: "Appearance", level: 2 },
+  { id: SETTINGS_SECTION_IDS[1], title: "Editor", level: 2 },
+  { id: SETTINGS_SECTION_IDS[2], title: "Presentations", level: 2 },
+]
+
 export function SettingsPanel({ saved, saveFn }: SettingsPanelProps) {
   const { theme, setTheme } = useTheme()
   const [draft, setDraft] = useState<UserSettings>(saved)
   const [saving, setSaving] = useState(false)
   const isDirty = JSON.stringify(draft) !== JSON.stringify(saved)
+  // The inner scroller: watched by the table-of-contents scroll spy and
+  // scrolled by its links.
+  const scrollRef = useRef<HTMLDivElement>(null)
 
   // Live preview reverts to whatever was applied when the page opened, not
   // to the saved row (the navbar toggle may disagree with the DB theme).
@@ -142,7 +153,7 @@ export function SettingsPanel({ saved, saveFn }: SettingsPanelProps) {
   }
 
   return (
-    <>
+    <div>
       <UnsavedChangesDialog
         open={leaveGate !== null}
         title="Unsaved settings changes"
@@ -151,53 +162,68 @@ export function SettingsPanel({ saved, saveFn }: SettingsPanelProps) {
         onDiscard={handleDiscardAndContinue}
         onCancel={handleCancelLeave}
       />
-      <main className="rounded-2xl bg-card p-8 border flex flex-col gap-5 xl:h-[53em] min-h-full xl:max-w-[1100px] w-full">
-        <div className="flex justify-between min-w-full items-center">
-          <div className="flex items-center gap-2.5">
-            <SidebarTrigger />
-            <Separator orientation="vertical" className="mr-2" />
-            <header className="text-2xl font-semibold tracking-[-0.045em] text-balance sm:text-3xl text-primary font-special">
+      <div className="flex justify-center w-full">
+        <div className="flex max-h-[min(53rem,calc(100svh-9rem))] min-h-0 w-full max-w-5xl flex-col rounded-2xl border bg-card p-8">
+          <header className="flex flex-col gap-1 pb-6">
+            <h1 className="text-2xl font-semibold tracking-[-0.045em] text-primary font-special sm:text-3xl">
               Settings
-            </header>
-          </div>
-        </div>
-        <Separator />
-        <div className="scrollbar-none flex-1 min-h-0 overflow-y-auto">
-          <SettingsSections draft={draft} onPatch={updateDraft} />
-        </div>
-        <Separator className={"my-5"} />
-        <footer
-          className={cn(
-            "flex items-center justify-between gap-2",
-            "flex-col sm:flex-row",
-          )}
-        >
-          <p
-            aria-live="polite"
-            className="italic min-h-5 text-sm text-muted-foreground"
-          >
-            {isDirty ? "Unsaved changes" : ""}
-          </p>
-          <div className="flex w-full gap-2 sm:w-auto">
-            <Button
-              variant="ghost"
-              className="w-full sm:w-auto"
-              disabled={!isDirty}
-              onClick={cancelDraft}
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              Personalize how VimSlides looks and edits. Changes apply live and
+              save to your account.
+            </p>
+          </header>
+          <div className="flex min-h-0 flex-1 gap-8">
+            <div
+              ref={scrollRef}
+              className="scrollbar-none min-h-0 w-full flex-1 overflow-y-auto pr-1"
             >
-              Cancel
-            </Button>
-            <Button
-              className="w-full sm:w-auto"
-              disabled={!isDirty || saving}
-              onClick={() => void handleSave()}
-            >
-              {saving && <Spinner className="size-4" />}
-              Save
-            </Button>
+              <SettingsSections draft={draft} onPatch={updateDraft} />
+            </div>
+            <aside className="hidden w-40 shrink-0 xl:block">
+              <TableOfContents
+                items={TOC_ITEMS}
+                container={scrollRef}
+                offset={24}
+              />
+            </aside>
           </div>
-        </footer>
-      </main>
-    </>
+          <footer className="mt-5 flex flex-col items-center justify-between gap-2 border-t pt-4 sm:flex-row">
+            <p
+              aria-live="polite"
+              className="flex min-h-5 items-center gap-2 text-sm text-muted-foreground"
+            >
+              {isDirty && (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="size-1.5 rounded-full bg-primary"
+                  />
+                  Unsaved changes
+                </>
+              )}
+            </p>
+            <div className="flex w-full gap-2 sm:w-auto">
+              <Button
+                variant="ghost"
+                className="w-full sm:w-auto"
+                disabled={!isDirty}
+                onClick={cancelDraft}
+              >
+                Cancel
+              </Button>
+              <Button
+                className="w-full sm:w-auto"
+                disabled={!isDirty || saving}
+                onClick={() => void handleSave()}
+              >
+                {saving && <Spinner className="size-4" />}
+                Save
+              </Button>
+            </div>
+          </footer>
+        </div>
+      </div>
+    </div>
   )
 }

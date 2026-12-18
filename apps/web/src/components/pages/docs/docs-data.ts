@@ -255,7 +255,7 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               ],
               [
                 "Presentations",
-                "Default dashboard order (key and direction) and default view (grid or list)",
+                "Open sidebar by default, default dashboard order (key and direction), and default view (grid or list)",
               ],
             ],
           },
@@ -286,8 +286,8 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
             searchable: true,
             headers: ["Command", "Arguments", "Effect"],
             rows: [
-              [":bold", "none", "Toggle bold weight on the selected box"],
-              [":italic", "none", "Toggle italic style on the selected box"],
+              [":bold", "n/a", "Toggle bold weight on the selected box"],
+              [":italic", "n/a", "Toggle italic style on the selected box"],
               [
                 ":align",
                 "<left|center|right>",
@@ -315,7 +315,7 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               ],
               [
                 ":front / :back",
-                "none",
+                "n/a",
                 "Bring selected box to front or send to back of z-order",
               ],
             ],
@@ -333,27 +333,27 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
             rows: [
               [
                 ":s new / :s newabove",
-                "none",
+                "n/a",
                 "Insert a new slide after or before the current slide",
               ],
               [
                 ":s del / :s dup",
-                "none",
+                "n/a",
                 "Delete (yanking to slide register) or duplicate current slide",
               ],
               [
                 ":s up / :s down",
-                "none",
+                "n/a",
                 "Move current slide one position earlier or later",
               ],
               [":m <N>", "1-based index", "Move current slide to position N"],
               [":<N>", "1-based index", "Jump directly to slide N"],
               [
                 ":first / :last / :$",
-                "none",
+                "n/a",
                 "Jump to the first or last slide in the deck",
               ],
-              [":next / :prev", "none", "Advance to next or previous slide"],
+              [":next / :prev", "n/a", "Advance to next or previous slide"],
             ],
           },
         ],
@@ -374,10 +374,10 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               ],
               [
                 "n / N",
-                "none",
+                "n/a",
                 "Jump to next or previous search hit across slides",
               ],
-              [":noh", "none", "Clear active search query state"],
+              [":noh", "n/a", "Clear active search query state"],
               [
                 ":s",
                 "s/pat/repl/[gi]",
@@ -431,25 +431,25 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
                 "u / Ctrl+r",
                 "Step backward or forward through the 50-step history stack",
               ],
-              [":present", "none", "Launch fullscreen presenter overlay"],
+              [":present", "n/a", "Launch fullscreen presenter overlay"],
               [
                 ":settings",
-                "none",
+                "n/a",
                 "Open the settings page (the unsaved-changes prompt gates the exit when dirty)",
               ],
               [
                 ":export",
-                "none",
+                ":exp",
                 "Open browser print dialog formatted for landscape slide-per-page PDF",
               ],
               [
                 ":import",
-                ":import <source>",
+                ":imp",
                 "Open an import source directly; imports save to cloud immediately",
               ],
               [
                 ":export raw",
-                "none",
+                "n/a",
                 "Download the slides as a Vim Slides JSON file",
               ],
             ],
@@ -540,7 +540,7 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               ],
               ["( / )", "Slides", "Reorder current slide up or down"],
               [
-                "dS / yS",
+                "ds / yS",
                 "Slides",
                 "Cut or yank current slide to slide register",
               ],

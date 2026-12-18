@@ -9,6 +9,7 @@ import {
 } from "lucide-react"
 import { AnimatePresence, motion } from "motion/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { TableOfContents } from "@/components/ballmac/table-of-contents"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -124,6 +125,10 @@ function FilterableTable({
                         >
                           {cell}
                         </Badge>
+                      ) : cell === "n/a" ? (
+                        <span className="font-medium text-foreground dark:text-foreground/45">
+                          n/a
+                        </span>
                       ) : (
                         cell
                       )}
@@ -300,8 +305,8 @@ export function DocsView({ slug }: { slug?: string }) {
     }
   }, [checkScroll])
   return (
-    <div className="mx-auto min-h-full overflow-hidden overflow-y-auto flex w-full max-w-5xl justify-center gap-10 py-8">
-      <article className="min-w-0 min-h-full max-w-6xl flex-1 space-y-8">
+    <div className="mx-auto min-h-full overflow-hidden overflow-y-auto flex w-full max-w-7xl justify-center gap-10 py-8">
+      <article className="flex min-h-0 min-w-0 max-h-[min(53rem,calc(100svh-8rem))] w-full max-w-6xl flex-1 flex-col gap-8 rounded-2xl border bg-card p-8">
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -338,7 +343,7 @@ export function DocsView({ slug }: { slug?: string }) {
         <div
           ref={scrollRef}
           onScroll={checkScroll}
-          className="space-y-10 scrollbar-none overflow-hidden overflow-y-auto px-2 max-h-[58svh]"
+          className="min-h-0 flex-1 space-y-10 scrollbar-none overflow-hidden overflow-y-auto"
         >
           {page.sections.map((sec) => (
             <section
@@ -353,7 +358,7 @@ export function DocsView({ slug }: { slug?: string }) {
             </section>
           ))}
         </div>
-        <div className="flex min-h-10 items-center justify-center">
+        <div className="flex min-h-7 items-center justify-center">
           <AnimatePresence>
             {hasMoreBelow && (
               <motion.button
@@ -389,20 +394,15 @@ export function DocsView({ slug }: { slug?: string }) {
       </article>
       <aside className="hidden w-40 shrink-0 xl:block">
         <div className="sticky top-40 flex h-full flex-col justify-between">
-          <div className="space-y-2.5">
-            <p className="text-xs font-medium text-foreground">On This Page</p>
-            <nav className="flex flex-col space-y-1.5 border-l border-border pl-3">
-              {page.sections.map((sec) => (
-                <a
-                  key={sec.id}
-                  href={`#${sec.id}`}
-                  className="text-xs text-muted-foreground transition-colors hover:text-primary"
-                >
-                  {sec.title}
-                </a>
-              ))}
-            </nav>
-          </div>
+          <TableOfContents
+            items={page.sections.map((sec) => ({
+              id: sec.id,
+              title: sec.title,
+              level: 2,
+            }))}
+            container={scrollRef}
+            offset={24}
+          />
           <footer className="flex items-center flex-col gap-1">
             {page.prev ? (
               <Link

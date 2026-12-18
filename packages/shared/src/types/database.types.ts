@@ -86,6 +86,7 @@ export type Database = {
           default_order_key: string
           default_view: string
           show_key_hints: boolean
+          sidebar_open: boolean
           theme: string
           updated_at: string
           use_mini_vim: boolean
@@ -100,6 +101,7 @@ export type Database = {
           default_order_key?: string
           default_view?: string
           show_key_hints?: boolean
+          sidebar_open?: boolean
           theme?: string
           updated_at?: string
           use_mini_vim?: boolean
@@ -113,6 +115,7 @@ export type Database = {
           default_order_key?: string
           default_view?: string
           show_key_hints?: boolean
+          sidebar_open?: boolean
           theme?: string
           updated_at?: string
           use_mini_vim?: boolean

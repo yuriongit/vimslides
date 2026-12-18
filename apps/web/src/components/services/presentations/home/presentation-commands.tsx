@@ -4,6 +4,8 @@ import { toast } from "@/components/ui/toast"
 type CommandBase = {
   name: string
   description: string
+  /** Alternative command names that run the same thing (e.g. :imp for :import). */
+  aliases?: string[]
 }
 
 export type ActionCommand = CommandBase & {
@@ -84,6 +86,7 @@ export function definePresentationCommands({
     {
       kind: "action",
       name: ":import",
+      aliases: [":imp"],
       description:
         "Import presentation — :import [source] (defaults to the only source)",
       execute: () => onImport(),

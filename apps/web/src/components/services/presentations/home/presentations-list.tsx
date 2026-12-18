@@ -29,6 +29,7 @@ import {
   UpdatePresentationSheet,
   useUpdatePresentation,
 } from "@/components/services/presentations/home/presentations-update-form"
+import { SlidePreview } from "@/components/services/presentations/home/slide-preview"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
   PresentationsCmdBar,
@@ -430,16 +431,7 @@ export function PresentationsList({
                     aria-label={`Open ${p.title}`}
                   >
                     <ItemHeader>
-                      <img
-                        loading="lazy"
-                        src={
-                          //@ts-expect-error - TODO: replace
-                          p?.preview_url
-                          ?? "https://images.unsplash.com/photo-1650804068570-7fb2e3dbf888?q=80&w=640&auto=format&fit=crop"
-                        }
-                        alt={`Presentation - ${p.title}`}
-                        className="aspect-video rounded-sm object-cover"
-                      />
+                      <SlidePreview slides={p.slides} className="rounded-md" />
                     </ItemHeader>
                     <ItemContent className="pt-4">
                       <ItemTitle>{p.title}</ItemTitle>

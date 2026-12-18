@@ -118,7 +118,7 @@ function SidebarProvider({
           } as React.CSSProperties
         }
         className={cn(
-          "group/sidebar-wrapper flex justify-center items-enter w-full has-data-[variant=inset]:bg-sidebar",
+          "group/sidebar-wrapper flex min-h-full justify-center items-enter w-full has-data-[variant=inset]:bg-sidebar",
           className,
         )}
         {...props}
@@ -194,7 +194,7 @@ function Sidebar({
 
   return (
     <div
-      className="group peer relative hidden h-fit text-sidebar-foreground md:block"
+      className="group peer relative hidden self-stretch text-sidebar-foreground md:block"
       data-state={state}
       data-collapsible={isCollapsed ? collapsible : ""}
       data-variant={variant}
@@ -219,7 +219,7 @@ function Sidebar({
             isCollapsed && collapsible === "offcanvas" ? "none" : "auto",
         }}
         className={cn(
-          "z-10 hidden h-fit min-h-fit overflow-hidden md:flex rounded-xl",
+          "z-10 hidden h-full overflow-hidden md:flex rounded-xl",
           variant === "floating" || variant === "inset"
             ? "p-2"
             : "group-data-[side=left]:border group-data-[side=right]:border",
@@ -244,7 +244,7 @@ function Sidebar({
             stiffness: 350,
             damping: 35,
           }}
-          className="flex h-fit w-(--sidebar-width) shrink-0 flex-col rounded rounded-r-none bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border"
+          className="flex h-full w-(--sidebar-width) shrink-0 flex-col rounded rounded-r-none bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border"
         >
           {children}
         </motion.div>
