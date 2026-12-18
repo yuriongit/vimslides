@@ -33,7 +33,7 @@ only from the root. There is no test suite configured.
 - `src/components/pages/` — landing, docs, and about content.
 - `src/components/ui/` — shadcn/base-vega primitives; add/update via the shadcn CLI using
   `components.json`.
-- `src/lib/preview-thumbnail.ts` — save-time preview pipeline: a 640x360 canvas render of the
+- `src/lib/preview-thumbnail.ts` — save-time preview pipeline: a 1280x720 canvas render of the
   first slide that mirrors `StaticSlideBox` (shared layout constants so the two cannot drift),
   token colors resolved via `getComputedStyle`, and `document.fonts.load()` before drawing. All
   images load first (`Promise.all`), then boxes paint in z-order: images resolve through the

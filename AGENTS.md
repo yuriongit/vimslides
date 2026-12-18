@@ -59,7 +59,7 @@ The dashboard grid shows a thumbnail of each presentation's first slide, served 
 drawn client-side in the list, and the list endpoint never returns slide JSON.
 
 - Generated in the browser at save time only (`:w`/`:wq`/`:x`/`ZZ` — the one `writeToCloud` path):
-  a 640x360 WebP canvas render of slide 1, uploaded via a presigned PUT to
+  a 1280x720 WebP canvas render of slide 1, uploaded via a presigned PUT to
   `previews/{userId}/{presentationId}/{version}.webp` (version = preview hash), then confirmed so
   the API stores `preview_key`/`preview_hash` and deletes the replaced object. The confirm response
   carries the fresh presigned `previewUrl` and the row's bumped `last_modified`; the client writes

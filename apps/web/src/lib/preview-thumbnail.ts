@@ -35,14 +35,19 @@ import { type MirrorMap, resolveImageUrl } from "@/lib/slide-mirrors"
 
 /** Bump whenever the renderer's output changes, so existing previews
  * regenerate on their next save. */
-export const RENDERER_VERSION = 4
+export const RENDERER_VERSION = 5
 
-const PREVIEW_WIDTH = 640
-const PREVIEW_HEIGHT = 360
+/** Rendered at 2x the old size: 640x360 showed gray noise and banding on
+ * dark backgrounds. The height derives from the deck's aspect. */
+const PREVIEW_WIDTH = 1280
+const PREVIEW_HEIGHT = Math.round(
+  (PREVIEW_WIDTH * SLIDE_LOGICAL_HEIGHT) / SLIDE_LOGICAL_WIDTH,
+)
 const DRAW_SCALE = PREVIEW_WIDTH / SLIDE_LOGICAL_WIDTH
-const WEBP_QUALITY = 0.8
-/** Presigned uploads cannot enforce size; the client guards it instead. */
-const MAX_PREVIEW_BYTES = 200 * 1024
+const WEBP_QUALITY = 0.92
+/** Presigned uploads cannot enforce size; the client guards it instead.
+ * Doubled render size needs the larger headroom. */
+const MAX_PREVIEW_BYTES = 1024 * 1024
 
 export interface PreviewHashInput {
   slide: Slide
@@ -422,8 +427,14 @@ async function drawSlideThumbnail(
   const canvas = document.createElement("canvas")
   canvas.width = PREVIEW_WIDTH
   canvas.height = PREVIEW_HEIGHT
-  const ctx = canvas.getContext("2d")
+  // alpha:false gives an opaque surface — the slide background paints the
+  // whole canvas anyway, and the encoder never encodes transparency.
+  const ctx = canvas.getContext("2d", { alpha: false })
   if (!ctx) throw new Error("No 2d context")
+
+  // Images (avatars, mirrors) draw scaled: smooth them properly.
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = "high"
 
   ctx.scale(DRAW_SCALE, DRAW_SCALE)
   ctx.fillStyle = slideFillStyle(slide.background)
