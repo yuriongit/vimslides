@@ -144,6 +144,9 @@ scripts/deps, plugin, or CLI references), remove both files and re-run a shadcn 
 
 - Import alias `@/*` maps to `./src/*`; strict TypeScript options are inherited from the root config.
 - `$PORT` must be set for all server scripts; it is not defined in `apps/web/.env.local`.
+- Production (Render) runs `bun run start:web`, which serves `dist/` with `serve -s` on `$PORT`
+  (SPA fallback to `index.html`) — a web service, not a static site. `VITE_*` vars are baked at
+  build time; changing them requires a rebuild/redeploy.
 - Deep-link redirect after login: the auth guard and login route use `?redirect=` (validated by
   `validateSearch`); the login form honors it and falls back to the legacy `?next=` spelling.
 

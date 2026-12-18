@@ -120,8 +120,8 @@ Production hardening for the mirror fetcher, documented only — report and prop
 the API role needs IMDSv2 with hop limit 1, IAM scoped to the `mirrors/` prefix (Put/Get), and
 egress restrictions (an allow-list of DNS/IP destinations) are recommended.
 
-`.railway/railway.ts` declares a `/health` check, but no such route exists yet; verify before
-relying on it.
+There is no `/health` route: every request goes through the auth middleware and returns 401
+without a token, so Render relies on the default TCP health check (never set a `healthCheckPath`).
 
 ## Before committing
 
