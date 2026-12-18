@@ -27,7 +27,12 @@ only from the root. There is no test suite configured.
 ## Structure
 
 - `src/routes/` — file routes: `__root.tsx`, pathless `_public.tsx` and `_authenticated.tsx`
-  layouts, `presentations/` dashboard/editor, and `docs/`.
+  layouts, `presentations/` dashboard/editor, and `docs/`. Both auth pages guard their reverse
+  direction with `beforeLoad` + `supabase.auth.getSession()`: a signed-in user landing on
+  `/login` or `/sign-up` is redirected to the dashboard (or the `?redirect=` target for login)
+  before anything renders, so the form never flashes; signed-out users always see the forms.
+  There are no OAuth/reset/confirm callback routes to exempt (`/forgot-password` is a dead
+  link that renders not-found).
 - `src/components/services/presentations/canvas/` — editor UI and box/slide types.
 - `src/components/services/presentations/home/` — dashboard, commands, and CRUD dialogs.
 - `src/components/pages/` — landing, docs, and about content.
@@ -139,8 +144,8 @@ scripts/deps, plugin, or CLI references), remove both files and re-run a shadcn 
 
 - Import alias `@/*` maps to `./src/*`; strict TypeScript options are inherited from the root config.
 - `$PORT` must be set for all server scripts; it is not defined in `apps/web/.env.local`.
-- Known rough edge: the auth guard sets `?redirect=`, but the login form reads `?next=`; verify before
-  relying on deep-link recovery. (will be fixed soon)
+- Deep-link redirect after login: the auth guard and login route use `?redirect=` (validated by
+  `validateSearch`); the login form honors it and falls back to the legacy `?next=` spelling.
 
 ## Before committing
 

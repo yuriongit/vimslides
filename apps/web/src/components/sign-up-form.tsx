@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { validateProfileNames } from "@vss/shared"
 import { Eye, EyeOff } from "lucide-react"
 import { useState } from "react"
@@ -24,6 +24,7 @@ export function SignUpForm({
   ...props
 }: React.ComponentPropsWithoutRef<"div">) {
   const names = useNameFields("", "")
+  const navigate = useNavigate()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
@@ -72,7 +73,14 @@ export function SignUpForm({
         }
       }
 
-      setSuccess(true)
+      if (signUpData.session) {
+        // Signed in now: go straight to the dashboard (one navigation;
+        // the route guard would redirect any later visit anyway).
+        await navigate({ to: "/presentations" })
+      } else {
+        // Email confirmation required: stay here for the success card.
+        setSuccess(true)
+      }
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : "An error occurred")
     } finally {
