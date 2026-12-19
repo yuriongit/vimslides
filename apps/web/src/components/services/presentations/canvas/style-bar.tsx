@@ -219,11 +219,11 @@ export function StyleBar({ box, ctx, overFilmstrip, onClose }: StyleBarProps) {
   }
   return (
     <>
-      <div
-        aria-hidden="true"
-        onClick={onClose}
-        className="overlay-backdrop absolute inset-0 z-30"
-      />
+      {/* Transparent click-catcher: click-outside still dismisses; the
+          dim+blur backdrop treatment lives on the popover panel itself. */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: invisible full-area click-catcher behind the popover; Esc is the keyboard equivalent (handled by the bar) */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: click-outside-to-dismiss backdrop; Esc handled by the bar and the global binding */}
+      <div aria-hidden="true" onClick={onClose} className="absolute inset-0" />
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the popover wrapper owns keydown (Esc closes, vim keys suppressed while focus is inside); the cmdk input inside is the real focus target */}
       <div
         ref={wrapperRef}
@@ -240,7 +240,7 @@ export function StyleBar({ box, ctx, overFilmstrip, onClose }: StyleBarProps) {
       >
         <Command
           loop
-          className="rounded-xl border border-border/60 bg-popover/80 shadow-lg backdrop-blur-md"
+          className="rounded-xl border border-border/60 bg-popover/85 shadow-lg backdrop-blur-xl"
         >
           <div className="px-2 pt-2">
             <PopupHeader
