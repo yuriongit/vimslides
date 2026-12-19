@@ -121,50 +121,6 @@ function getBoxTypographyClasses(box: TextBox): string {
   )
 }
 
-interface FontInkBand {
-  /** Font content box around the baseline (fontBoundingBox ascent/descent). */
-  ascent: number
-  descent: number
-  /** Ink extent of the font's glyph band: ascender above, descender below. */
-  inkAbove: number
-  inkBelow: number
-}
-const fontInkBandCache = new Map<string, FontInkBand>()
-/**
- * Measured vertical glyph band for a font string: ascender ink above the
- * baseline to descender ink below it. This — not the font's content box —
- * is the "glyph box" a block cursor should cover: Geist's content box is
- * asymmetric (ascent 1em, descent 0.29em), which pushed the old cursor
- * far above the glyphs at large sizes. Measured per font/weight/size via
- * TextMetrics, so there are no magic offsets; the fallback (null) keeps
- * the previous geometry.
- */
-function getFontInkBand(font: string): FontInkBand | null {
-  const cached = fontInkBandCache.get(font)
-  if (cached) return cached
-  const ctx = document.createElement("canvas").getContext("2d")
-  if (!ctx) return null
-  ctx.font = font
-  // Ascender ('h'/'b') ink tops any cap; 'g' carries the descender ink.
-  const probe = ctx.measureText("Hbhg")
-  const band: FontInkBand = {
-    ascent: probe.fontBoundingBoxAscent,
-    descent: probe.fontBoundingBoxDescent,
-    inkAbove: probe.actualBoundingBoxAscent,
-    inkBelow: probe.actualBoundingBoxDescent,
-  }
-  if (
-    !Number.isFinite(band.inkAbove)
-    || band.inkAbove <= 0
-    || !Number.isFinite(band.ascent)
-    || band.ascent <= 0
-  ) {
-    return null
-  }
-  fontInkBandCache.set(font, band)
-  return band
-}
-
 /**
  * Mirror resolution for every slide renderer in this tree: editor boxes,
  * present overlay, print pages, filmstrip. All fall back to the original
@@ -535,8 +491,6 @@ export function PresentationCanvas({
     x: number
     w: number
     h: number
-    /** Normal-mode block: explicit top (glyph band), overriding the CSS-centered position. */
-    top?: number
   } | null>(null)
   useLayoutEffect(() => {
     if (mode !== "COMMAND") return
@@ -545,39 +499,19 @@ export function PresentationCanvas({
     const cs = window.getComputedStyle(el)
     const ctx = document.createElement("canvas").getContext("2d")
     if (!ctx) return
-    const font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
-    ctx.font = font
+    ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
     const cur = Math.min(commandCursor, commandBuffer.length)
     const colonWidth = ctx.measureText(":").width
     const x = colonWidth + ctx.measureText(commandBuffer.slice(0, cur)).width
     const isInsert = commandVimMode === "insert" && !commandVisual
     const ch = commandBuffer.charAt(cur) || " "
     const w = isInsert ? 2 : Math.max(ctx.measureText(ch).width, 4)
+    // The caret covers the text line box (the line-height row it is
+    // centered in by .minivim-cmd-caret's top/transform) — the same
+    // character-cell rule the canvas box cursor and the mini-vim input
+    // caret follow.
     const h =
       Number.parseFloat(cs.lineHeight) || Number.parseFloat(cs.fontSize) * 1.15
-    // Normal-mode block: cover the font's measured glyph band (ascender ink
-    // to descender ink around the baseline) — the same rule as the canvas
-    // box cursor — instead of centering the full line box, which Geist
-    // Mono's asymmetric content box pushed off the glyphs. The span is a
-    // block whose height is the line box; the baseline sits at
-    // half-leading + fontAscent from its top.
-    let top: number | undefined
-    if (!isInsert) {
-      const band = getFontInkBand(font)
-      if (band) {
-        const spanHeight = el.offsetHeight || h
-        const baseline =
-          (spanHeight - (band.ascent + band.descent)) / 2 + band.ascent
-        top = baseline - band.inkAbove
-        setCmdCaretBox({
-          x,
-          w,
-          h: band.inkAbove + band.inkBelow,
-          top,
-        })
-        return
-      }
-    }
     setCmdCaretBox({ x, w, h })
   }, [mode, commandCursor, commandBuffer, commandVimMode, commandVisual])
   const filmstripSize = useRef(20)
@@ -1270,14 +1204,6 @@ export function PresentationCanvas({
                               left: cmdCaretBox.x,
                               width: cmdCaretBox.w,
                               height: cmdCaretBox.h,
-                              // The block caret is positioned on the font's
-                              // glyph band; drop the CSS centering transform.
-                              ...(cmdCaretBox.top !== undefined
-                                ? {
-                                    top: cmdCaretBox.top,
-                                    transform: "none",
-                                  }
-                                : {}),
                             }}
                           />
                         )}
@@ -1655,34 +1581,11 @@ function FreeFormTextBox({
           scale > 0 ? rect.width / scale : targetEl.offsetWidth
         const measuredHeight =
           scale > 0 ? rect.height / scale : targetEl.offsetHeight
-        // Normal-mode block cursor: cover the font's measured glyph band
-        // (ascender ink to descender ink around the baseline) instead of
-        // the char span's content box — Geist's content box is asymmetric,
-        // which left a large gap above the glyphs. The inline rect's top
-        // sits `fontAscent` above the baseline; any extra rect height is
-        // symmetric half-leading (inline-block newline/end caps), so the
-        // baseline is recovered without magic offsets.
-        let top = rectTopLocal
-        let height = measuredHeight || Math.round(box.fontSize * 1.25)
-        if (!isInserting) {
-          const cs = window.getComputedStyle(targetEl)
-          const band = getFontInkBand(
-            `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`,
-          )
-          if (band) {
-            const baseline =
-              rectTopLocal
-              + (measuredHeight - (band.ascent + band.descent)) / 2
-              + band.ascent
-            top = baseline - band.inkAbove
-            height = band.inkAbove + band.inkBelow
-          }
-        }
         setCursorRect({
           left,
-          top,
+          top: rectTopLocal,
           width: Math.max(measuredWidth, Math.round(box.fontSize * 0.35)),
-          height,
+          height: measuredHeight || Math.round(box.fontSize * 1.25),
           visible: true,
         })
       }

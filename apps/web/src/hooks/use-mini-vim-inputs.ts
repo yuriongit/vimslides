@@ -244,18 +244,14 @@ export function useMiniVimInputs(enabled: boolean) {
       marker.textContent = ""
       mirror.append(before, marker)
 
-      // offsetLeft/Top are measured from the mirror's border edge (its
-      // borders are zeroed), so re-add the field's own border, then clamp
-      // into the visible content area.
+      // offsetLeft is measured from the mirror's border edge (its borders
+      // are zeroed), so re-add the field's own border, then clamp into the
+      // visible content area.
       const borderLeft = Number.parseFloat(computed.borderLeftWidth) || 0
       const borderTop = Number.parseFloat(computed.borderTopWidth) || 0
       const left = Math.min(
         Math.max(marker.offsetLeft - field.scrollLeft + borderLeft, 0),
         Math.max(field.clientWidth - 1, 0),
-      )
-      const top = Math.min(
-        Math.max(marker.offsetTop - field.scrollTop + borderTop, 0),
-        Math.max(field.clientHeight - 1, 0),
       )
 
       const fontSize = Number.parseFloat(computed.fontSize) || 16
@@ -267,16 +263,47 @@ export function useMiniVimInputs(enabled: boolean) {
         measureCtx = document.createElement("canvas").getContext("2d")
       }
       let width = Math.max(4, fontSize * 0.5)
+      let halfLeading = 0
       if (measureCtx) {
         measureCtx.font = `${computed.fontStyle} ${computed.fontWeight} ${computed.fontSize} ${computed.fontFamily}`
         width = Math.max(
           measureCtx.measureText(value.charAt(pos) || " ").width,
           4,
         )
+        // Font content box (ascent + descent around the baseline): inline
+        // markers ride on the content area, half-leading below the line
+        // box top.
+        const metrics = measureCtx.measureText("Hg")
+        halfLeading =
+          (lineHeight
+            - (metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent))
+          / 2
       }
 
+      // The caret covers the text line box. Single-line inputs center
+      // their line box vertically in the content box; textareas flow line
+      // boxes from the top, where the marker's content-area offset is
+      // half-leading below the line box top.
+      const padTop = Number.parseFloat(computed.paddingTop) || 0
+      const padBottom = Number.parseFloat(computed.paddingBottom) || 0
+      let top: number
+      if (field instanceof HTMLInputElement) {
+        const innerHeight = field.clientHeight - padTop - padBottom
+        top = borderTop + padTop + Math.max(0, (innerHeight - lineHeight) / 2)
+      } else {
+        top =
+          marker.offsetTop
+          - field.scrollTop
+          + borderTop
+          - Math.max(0, halfLeading)
+      }
+      const clampedTop = Math.min(
+        Math.max(top, 0),
+        Math.max(field.clientHeight - 1, 0),
+      )
+
       mirror.remove()
-      return { left, top, height: lineHeight, width }
+      return { left, top: clampedTop, height: lineHeight, width }
     }
 
     function showCaret(field: TextField) {

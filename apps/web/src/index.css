@@ -213,4 +213,11 @@
     box-shadow: none;
     animation: none;
   }
+  /* Shared overlay scrim for popovers that don't sit in a Dialog (the
+     which-key style bar): dim + blur strong enough that content behind is
+     not legible, in both themes. Dialog's own overlay stays lighter. */
+  .overlay-backdrop {
+    background-color: color-mix(in oklch, black 45%, transparent);
+    backdrop-filter: blur(12px);
+  }
 }

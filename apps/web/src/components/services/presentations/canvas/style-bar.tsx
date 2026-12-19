@@ -222,13 +222,13 @@ export function StyleBar({ box, ctx, overFilmstrip, onClose }: StyleBarProps) {
       <div
         aria-hidden="true"
         onClick={onClose}
-        className="absolute inset-0 z-30 bg-black/10"
+        className="overlay-backdrop absolute inset-0 z-30"
       />
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the popover wrapper owns keydown (Esc closes, vim keys suppressed while focus is inside); the cmdk input inside is the real focus target */}
       <div
         ref={wrapperRef}
         className={cn(
-          "animate-vim-whichkey absolute left-3 z-40 w-[min(22rem,calc(100vw-1.5rem))]",
+          "animate-vim-whichkey absolute left-3 z-40 w-[min(22rem,calc(100vw-1.5rem))] text-xs",
           overFilmstrip ? "bottom-3" : "bottom-14",
         )}
         onKeyDown={(e) => {
@@ -242,12 +242,12 @@ export function StyleBar({ box, ctx, overFilmstrip, onClose }: StyleBarProps) {
           loop
           className="rounded-xl border border-border/60 bg-popover/80 shadow-lg backdrop-blur-md"
         >
-          <div className="px-1.5 pt-1">
+          <div className="px-2 pt-2">
             <PopupHeader
               title="Styles"
               trailing={
-                <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
-                  <KeyCap className="px-1 py-0 text-[10px]">Esc</KeyCap>
+                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <KeyCap>Esc</KeyCap>
                   <span>closes</span>
                 </span>
               }
