@@ -228,6 +228,10 @@ export function StyleBar({ box, ctx, overFilmstrip, onClose }: StyleBarProps) {
           overFilmstrip ? "bottom-3" : "bottom-14",
         )}
       >
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 rounded-xl bg-black/15 backdrop-blur-md"
+        />
         {/* biome-ignore lint/a11y/noStaticElementInteractions: the popover owns keydown (Esc closes, vim keys suppressed while focus is inside); the cmdk input inside is the real focus target */}
         <div
           className="animate-vim-whichkey relative"
@@ -247,7 +251,7 @@ export function StyleBar({ box, ctx, overFilmstrip, onClose }: StyleBarProps) {
                 title="Styles"
                 trailing={
                   <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <KeyCap>Esc</KeyCap>
+                    <KeyCap className="px-1 py-0 text-[10px]">Esc</KeyCap>
                     <span>closes</span>
                   </span>
                 }
@@ -296,12 +300,13 @@ export function StyleBar({ box, ctx, overFilmstrip, onClose }: StyleBarProps) {
                       ) : (
                         (action.icon ?? null)
                       )}
-                      <span className="truncate">{action.label}</span>
+                      <span className="min-w-0 flex-1 truncate">
+                        {action.label}
+                      </span>
                       {action.hint
-                      // Fixed-width right column so every ex-command hint
-                      // lines up across rows, independent of hint length.
+                      // Fixed-width column: the colons line up across rows.
                       && (
-                        <span className="min-w-0 flex-1 text-right font-mono text-[11px] text-muted-foreground">
+                        <span className="w-24 shrink-0 text-left font-mono text-[11px] text-muted-foreground">
                           {action.hint}
                         </span>
                       )}
