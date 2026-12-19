@@ -34,7 +34,7 @@ function Hero({
   },
   stats = [
     { value: "85%", label: "more productive" }, // 85% is just a placeholder up until verified stats are provided
-    { value: "Fast.", label: "avg. latency ~ 40ms" }, // 40ms is just a placeholder up until verified stats are provided
+    { value: "Fast.", label: "no bloat" },
     { value: "Free;", label: "it's open source" },
   ],
   className,
