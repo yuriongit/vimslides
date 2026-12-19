@@ -219,8 +219,7 @@ export function StyleBar({ box, ctx, overFilmstrip, onClose }: StyleBarProps) {
   }
   return (
     <>
-      {/* Transparent click-catcher: click-outside still dismisses; the
-          dim+blur backdrop plate lives inside the popover wrapper below. */}
+      {/* Transparent click-catcher: click-outside still dismisses. */}
       <div aria-hidden="true" onClick={onClose} className="absolute inset-0" />
       <div
         ref={wrapperRef}
@@ -229,14 +228,7 @@ export function StyleBar({ box, ctx, overFilmstrip, onClose }: StyleBarProps) {
           overFilmstrip ? "bottom-3" : "bottom-14",
         )}
       >
-        {/* Backdrop scoped to the popover: a dim, blurred plate slightly
-            larger than the panel — visible glass over whatever sits behind
-            it, without dimming the rest of the editor. */}
-        <div
-          aria-hidden="true"
-          className="absolute -inset-3 rounded-2xl bg-black/30 backdrop-blur-xl"
-        />
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: the popover wrapper owns keydown (Esc closes, vim keys suppressed while focus is inside); the cmdk input inside is the real focus target */}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: the popover owns keydown (Esc closes, vim keys suppressed while focus is inside); the cmdk input inside is the real focus target */}
         <div
           className="animate-vim-whichkey relative"
           onKeyDown={(e) => {
@@ -248,7 +240,7 @@ export function StyleBar({ box, ctx, overFilmstrip, onClose }: StyleBarProps) {
         >
           <Command
             loop
-            className="rounded-xl border border-border/60 bg-popover/60 shadow-lg backdrop-blur-xl"
+            className="rounded-xl border border-border/60 bg-popover/70 shadow-lg backdrop-blur-md"
           >
             <div className="px-2 pt-2">
               <PopupHeader
@@ -269,7 +261,14 @@ export function StyleBar({ box, ctx, overFilmstrip, onClose }: StyleBarProps) {
             <CommandList className="max-h-56 text-xs">
               <CommandEmpty>No matching styles.</CommandEmpty>
               {groups.map(([group, groupActions]) => (
-                <CommandGroup key={group} heading={group}>
+                <CommandGroup
+                  key={group}
+                  heading={group}
+                  // Vertical breathing room between rows so highlighted
+                  // (selected) rows never merge into one blob. cmdk nests
+                  // the items in an inner [cmdk-group-items] container.
+                  className="[&_[cmdk-group-items]]:flex [&_[cmdk-group-items]]:flex-col [&_[cmdk-group-items]]:gap-1"
+                >
                   {groupActions.map((action) => (
                     <CommandItem
                       key={action.id}
@@ -298,8 +297,11 @@ export function StyleBar({ box, ctx, overFilmstrip, onClose }: StyleBarProps) {
                         (action.icon ?? null)
                       )}
                       <span className="truncate">{action.label}</span>
-                      {action.hint && (
-                        <span className="ml-auto font-mono text-[10px] text-muted-foreground">
+                      {action.hint
+                      // Fixed-width right column so every ex-command hint
+                      // lines up across rows, independent of hint length.
+                      && (
+                        <span className="min-w-0 flex-1 text-right font-mono text-[11px] text-muted-foreground">
                           {action.hint}
                         </span>
                       )}
