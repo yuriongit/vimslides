@@ -99,13 +99,13 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
                 title: "BASE Scope (Canvas & Slides)",
                 detail:
                   "Select, nudge, align, z-order, and yank/paste boxes or reorder slides across the deck.",
-                keys: ["h j k l", "H J K L", "o", "sj / sk"],
+                keys: ["h j k l", "H J K L", "o", "gj / gk"],
               },
               {
                 title: "TEXT Scope (In-Box Editing)",
                 detail:
                   "Enter any box to run full Vim motions, operators, text objects, and visual selections.",
-                keys: ["gj", "i / a", "v / V", "Esc / gk"],
+                keys: ["i / a", "v / V", "Esc"],
               },
               {
                 title: "Command-Line Mode",
@@ -155,7 +155,7 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
                 blocks: [
                   {
                     type: "p",
-                    text: "Entered via gj (NORMAL) or i / I / A / Enter (INSERT). Keys operate on characters, words, lines, and paragraphs inside the active box. Press Esc or gk to return to BASE scope.",
+                    text: "Entered with i / I / A / Enter (INSERT) — full Vim motions, operators, text objects, and visual selections operate on characters, words, lines, and paragraphs inside the active box. Press Esc to return to BASE scope (Esc again after INSERT first returns to TEXT NORMAL).",
                   },
                 ],
               },
@@ -310,8 +310,8 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
               ],
               [
                 ":bg",
-                "[css-color]",
-                "Set slide background via CSS. supports, or omit to reset to default",
+                "[css-color|1-15]",
+                "Set slide background via CSS. supports, the palette numbers 1-15 (same swatches as the toolbar), or omit to reset to default",
               ],
               [
                 ":front / :back",
@@ -501,7 +501,6 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
                 "Cycle forward or backward through boxes on the slide",
               ],
               ["o", "Box", "Create a new text box and enter TEXT INSERT mode"],
-              ["gj", "Scope", "Enter TEXT NORMAL mode inside the selected box"],
               [
                 "i / I / A / Enter",
                 "Scope",
@@ -532,11 +531,16 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
                 "Typography",
                 "Toggle character case across the entire selected box",
               ],
-              ["sj / sk", "Slides", "Go to next or previous slide (× count)"],
+              ["gj / gk", "Slides", "Go to next or previous slide (× count)"],
               [
-                "sg / sG",
+                "gg / G",
                 "Slides",
-                "Go to first slide ({N}sg jumps to slide N) or last slide",
+                "Go to first slide ({N}gg jumps to slide N) or last slide ({N}G)",
+              ],
+              [
+                "s",
+                "Styles",
+                "Open the style bar for the selected box (Esc closes it)",
               ],
               ["( / )", "Slides", "Reorder current slide up or down"],
               [
@@ -572,7 +576,7 @@ export const DOCS_PAGES: Record<DocSlug, DocPage> = {
             searchable: true,
             headers: ["Key", "Category", "Action"],
             rows: [
-              ["gk / Esc", "Scope", "Exit TEXT scope back to BASE NORMAL mode"],
+              ["Esc", "Scope", "Exit TEXT scope back to BASE NORMAL mode"],
               [
                 "h / j / k / l",
                 "Motion",
