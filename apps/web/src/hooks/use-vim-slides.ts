@@ -898,6 +898,9 @@ export function useVimSlides({
   const [searchQuery, setSearchQuery] = useState<string | null>(null)
   const [zoom, setZoom] = useState(100)
   const [isPresenting, setIsPresenting] = useState(false)
+  // Which-key style bar (`s` in BASE NORMAL with a selected box); stays
+  // open across style applications so several can be stacked, closes on Esc.
+  const [styleBarOpen, setStyleBarOpen] = useState(false)
   const preferredColRef = useRef<number | null>(null)
   const opCountRef = useRef(1)
   const marksRef = useRef<Record<string, string>>({})
@@ -1545,8 +1548,15 @@ export function useVimSlides({
         if (hist[hist.length - 1] !== trimmed) hist.push(trimmed)
       }
       cmdHistoryIdxRef.current = -1
-      const [cmd = "", ...args] = trimmed.split(/\s+/)
-      const arg = args.join(" ")
+      const [rawCmd = "", ...args] = trimmed.split(/\s+/)
+      let cmd = rawCmd
+      let arg = args.join(" ")
+      // `:bg3` shorthand for `:bg 3` (palette colors).
+      const bgShort = /^bg(\d{1,2})$/.exec(cmd)
+      if (bgShort) {
+        cmd = "bg"
+        arg = bgShort[1] ?? ""
+      }
       let handled = false
       if (/^%?s\//.test(trimmed)) {
         handled = true
@@ -1787,6 +1797,21 @@ export function useVimSlides({
               showStatus("Slide background reset to default")
               break
             }
+            // Palette shorthand: `:bg 1` .. `:bg 15` reuse the text-color
+            // palette tokens (same swatches the toolbar shows) as the canvas
+            // background. Stored as a CSS var() so the slide stays
+            // theme-reactive; renderers resolve it like any CSS color.
+            if (/^\d{1,2}$/.test(colorArg)) {
+              const token = THEME_COLOR_ALIASES[colorArg]
+              if (!token) {
+                showStatus(`E474: Unknown palette color: ${colorArg}`, true)
+                break
+              }
+              const value = `var(--${token.slice("text-".length)})`
+              setSlideBackground(value)
+              showStatus(`Slide background set to palette ${colorArg}`)
+              break
+            }
             const valid =
               typeof CSS !== "undefined" && typeof CSS.supports === "function"
                 ? CSS.supports("background-color", colorArg)
@@ -2022,6 +2047,13 @@ export function useVimSlides({
         e.preventDefault()
         if (isPresenting) {
           setIsPresenting(false)
+          return
+        }
+        // The style bar closes only on Esc; it takes priority over the
+        // editor's own Esc behaviors while it is open.
+        if (styleBarOpen) {
+          setStyleBarOpen(false)
+          resetAllPending()
           return
         }
         if (mode === "COMMAND") {
@@ -2715,16 +2747,6 @@ export function useVimSlides({
           return
         }
         e.preventDefault()
-        if (k === "s" && scope === "BASE") {
-          if (e.key === "g") goToSlide(countBuffer ? count - 1 : 0)
-          else if (e.key === "G") goToSlide(slides.length - 1)
-          else if (e.key === "j") goToSlide(activeSlideIndex + count)
-          else if (e.key === "k") goToSlide(activeSlideIndex - count)
-          return
-        }
-        if (k === "S" && scope === "BASE") {
-          return
-        }
         if (k === "Z") {
           if (e.key === "Z") void executeExCommand("wq")
           else if (e.key === "Q") void executeExCommand("q!")
@@ -2787,25 +2809,15 @@ export function useVimSlides({
       if (pendingKey === "g") {
         e.preventDefault()
         const key = e.key
-        if (key === "j") {
-          if (box && isTextBox(box)) {
-            setScope("TEXT")
-            setTextCursor((c) => clampNormal(text, c))
-          } else if (box) {
-            showStatus("Images have no text scope", true)
-          }
-          resetAllPending()
-          return
-        }
-        if (key === "k") {
-          setVisualAnchor(null)
-          setIsLineVisual(false)
-          setMode("NORMAL")
-          setScope("BASE")
-          resetAllPending()
-          return
-        }
+        // BASE scope: g-prefixed slide navigation (`gj`/`gk` next/prev,
+        // `gg` first, `G` last — counts jump to slide N).
         if (scope === "BASE") {
+          if (key === "j") goToSlide(activeSlideIndex + count)
+          else if (key === "k") goToSlide(activeSlideIndex - count)
+          else if (key === "g") goToSlide(countBuffer ? count - 1 : 0)
+          else if (key === "G") {
+            goToSlide(countBuffer ? count - 1 : slides.length - 1)
+          }
           resetAllPending()
           return
         }
@@ -3022,9 +3034,13 @@ export function useVimSlides({
             resetAllPending()
             break
           case "s":
-          case "S":
             e.preventDefault()
-            setPendingKey(e.key)
+            // Which-key style bar: needs a selected box; without one it is
+            // a no-op (zooming etc. never triggers it).
+            if (selectedBox) {
+              setStyleBarOpen(true)
+              resetAllPending()
+            }
             break
           case "(":
             e.preventDefault()
@@ -3034,6 +3050,12 @@ export function useVimSlides({
           case ")":
             e.preventDefault()
             reorderSlide(count)
+            resetAllPending()
+            break
+          case "G":
+            e.preventDefault()
+            // Last slide; {N}G jumps to slide N (mirrors {N}gg for first).
+            goToSlide(countBuffer ? count - 1 : slides.length - 1)
             resetAllPending()
             break
           case "o":
@@ -3843,34 +3865,21 @@ export function useVimSlides({
         ],
       }
     }
-    if (pendingKey === "s" && scope === "BASE") {
-      return {
-        title: "Slide navigation (s)",
-        bindings: [
-          { key: "j", label: "Next slide (or {N}sj)" },
-          { key: "k", label: "Previous slide (or {N}sk)" },
-          { key: "g", label: "First slide (or {N}sg)" },
-          { key: "G", label: "Last slide" },
-        ],
-      }
-    }
-    if (pendingKey === "S" && scope === "BASE") {
-      return {
-        title: "Slide prefix (S)",
-        bindings: [{ key: "Esc", label: "Cancel prefix" }],
-      }
-    }
     if (pendingKey === "g") {
       if (scope === "BASE") {
         return {
-          title: "Go / Scope (g)",
-          bindings: [{ key: "j", label: "Enter TEXT scope" }],
+          title: "Go / Slides (g)",
+          bindings: [
+            { key: "j", label: "Next slide (or {N}gj)" },
+            { key: "k", label: "Previous slide (or {N}gk)" },
+            { key: "g", label: "First slide (or {N}gg)" },
+            { key: "G", label: "Last slide (or {N}G)" },
+          ],
         }
       }
       return {
         title: "Go / Case prefix (g)",
         bindings: [
-          { key: "k", label: "Exit to BASE scope / top line" },
           { key: "M", label: "Middle of current line" },
           { key: "u / U / ~", label: "Lowercase / uppercase / toggle case" },
           { key: "e / E", label: "Previous word / WORD end" },
@@ -3987,6 +3996,8 @@ export function useVimSlides({
     resetZoom: () => setZoom(100),
     isPresenting,
     setIsPresenting,
+    styleBarOpen,
+    setStyleBarOpen,
     addTextBox,
     updateBox,
     setImageSize,

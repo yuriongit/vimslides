@@ -62,6 +62,9 @@ import {
   resolveImageUrl,
 } from "@/lib/slide-mirrors"
 import { cn } from "@/lib/utils"
+import { KeyCap, PopupHeader } from "./popup-chrome"
+import { PRESET_COLORS } from "./slide-palette"
+import { type StyleActionContext, StyleBar } from "./style-bar"
 import { UnsavedChangesDialog } from "./unsaved-changes-dialog"
 import {
   type CanvasBox,
@@ -99,39 +102,6 @@ interface PresentationCanvasProps {
   /** Show the which-key hint bar (user setting). */
   showKeyHints?: boolean
 }
-const PRESET_COLORS = [
-  {
-    label: "1",
-    textClass: "text-foreground",
-    bgClass: "bg-foreground",
-  },
-  {
-    label: "2",
-    textClass: "text-muted-foreground",
-    bgClass: "bg-muted-foreground",
-  },
-  {
-    label: "3",
-    textClass: "text-accent",
-    bgClass: "bg-accent",
-  },
-  {
-    label: "4",
-    textClass: "text-destructive",
-    bgClass: "bg-destructive",
-  },
-  { label: "5", textClass: "text-chart-1", bgClass: "bg-chart-1" },
-  { label: "6", textClass: "text-chart-2", bgClass: "bg-chart-2" },
-  { label: "7", textClass: "text-chart-3", bgClass: "bg-chart-3" },
-  { label: "8", textClass: "text-chart-4", bgClass: "bg-chart-4" },
-  { label: "9", textClass: "text-chart-5", bgClass: "bg-chart-5" },
-  { label: "10", textClass: "text-chart-6", bgClass: "bg-chart-6" },
-  { label: "11", textClass: "text-chart-7", bgClass: "bg-chart-7" },
-  { label: "12", textClass: "text-chart-8", bgClass: "bg-chart-8" },
-  { label: "13", textClass: "text-chart-9", bgClass: "bg-chart-9" },
-  { label: "14", textClass: "text-chart-10", bgClass: "bg-chart-10" },
-  { label: "15", textClass: "text-chart-11", bgClass: "bg-chart-11" },
-] as const
 function getBoxColorProps(rawColor?: string) {
   const color = resolveAdaptiveColor(rawColor)
   if (color.startsWith("text-")) {
@@ -149,6 +119,50 @@ function getBoxTypographyClasses(box: TextBox): string {
         ? "text-right"
         : "text-left",
   )
+}
+
+interface FontInkBand {
+  /** Font content box around the baseline (fontBoundingBox ascent/descent). */
+  ascent: number
+  descent: number
+  /** Ink extent of the font's glyph band: ascender above, descender below. */
+  inkAbove: number
+  inkBelow: number
+}
+const fontInkBandCache = new Map<string, FontInkBand>()
+/**
+ * Measured vertical glyph band for a font string: ascender ink above the
+ * baseline to descender ink below it. This — not the font's content box —
+ * is the "glyph box" a block cursor should cover: Geist's content box is
+ * asymmetric (ascent 1em, descent 0.29em), which pushed the old cursor
+ * far above the glyphs at large sizes. Measured per font/weight/size via
+ * TextMetrics, so there are no magic offsets; the fallback (null) keeps
+ * the previous geometry.
+ */
+function getFontInkBand(font: string): FontInkBand | null {
+  const cached = fontInkBandCache.get(font)
+  if (cached) return cached
+  const ctx = document.createElement("canvas").getContext("2d")
+  if (!ctx) return null
+  ctx.font = font
+  // Ascender ('h'/'b') ink tops any cap; 'g' carries the descender ink.
+  const probe = ctx.measureText("Hbhg")
+  const band: FontInkBand = {
+    ascent: probe.fontBoundingBoxAscent,
+    descent: probe.fontBoundingBoxDescent,
+    inkAbove: probe.actualBoundingBoxAscent,
+    inkBelow: probe.actualBoundingBoxDescent,
+  }
+  if (
+    !Number.isFinite(band.inkAbove)
+    || band.inkAbove <= 0
+    || !Number.isFinite(band.ascent)
+    || band.ascent <= 0
+  ) {
+    return null
+  }
+  fontInkBandCache.set(font, band)
+  return band
 }
 
 /**
@@ -234,8 +248,10 @@ const BASE_CHEATSHEET: WhichKeyState = {
     { key: "hf / jf / kf / lf", label: "Big step (48px)" },
     { key: "hg / jg / kg / lg", label: "Mega step (128px)" },
     { key: "H J K L / Tab", label: "Focus adjacent / next box" },
-    { key: "gj / i / A / I", label: "Enter TEXT scope / insert" },
+    { key: "gj / gk / gg / G", label: "Next / prev / first / last slide" },
+    { key: "i / A / I", label: "Enter TEXT scope / insert" },
     { key: "o", label: "Add new text box" },
+    { key: "s", label: "Style bar for the selected box" },
     { key: ":img <url>", label: "Add image from URL" },
     { key: ":size <1-500|+N|-N>", label: "Set text size / image scale" },
     { key: "dd / cc / yy / P", label: "Delete / clear / yank / paste box" },
@@ -251,10 +267,9 @@ const BASE_CHEATSHEET: WhichKeyState = {
       key: ":bold / :italic / :align",
       label: "Toggle bold, italic, or text align",
     },
-    { key: ":bg <color>", label: "Set or reset slide background" },
+    { key: ":bg <color|1-15>", label: "Set or reset slide background" },
     { key: "> / <", label: "Increase / decrease text size or image scale" },
     { key: "] [ / } {", label: "Layer forward/back / front/back" },
-    { key: "sj / sk / sg / sG", label: "Next / prev / first / last slide" },
     { key: "( / )", label: "Reorder slide up / down" },
     { key: "m{a-z} / '{a-z} / ''", label: "Set / jump mark / previous slide" },
     { key: "/ ? n N / :%s", label: "Search & substitute across slides" },
@@ -263,7 +278,7 @@ const BASE_CHEATSHEET: WhichKeyState = {
 const TEXT_CHEATSHEET: WhichKeyState = {
   title: "TEXT Scope Reference",
   bindings: [
-    { key: "gk / Esc", label: "Return to BASE scope" },
+    { key: "Esc", label: "Return to BASE scope" },
     { key: "h j k l / w W b B e E", label: "Character & word motions" },
     { key: "0 ^ $ g_ gM | gg G", label: "Line middle & box bounds" },
     { key: "f F t T ; ,", label: "Find / till char on line" },
@@ -275,7 +290,7 @@ const TEXT_CHEATSHEET: WhichKeyState = {
       key: ":bold / :italic / :align",
       label: "Toggle bold, italic, or text align",
     },
-    { key: ":bg <color>", label: "Set or reset slide background" },
+    { key: ":bg <color|1-15>", label: "Set or reset slide background" },
     { key: ":bullets <d|c>", label: "Start/convert dash or circle bullets" },
   ],
 }
@@ -329,6 +344,8 @@ export function PresentationCanvas({
     resetZoom,
     isPresenting,
     setIsPresenting,
+    styleBarOpen,
+    setStyleBarOpen,
     addTextBox,
     updateBox,
     setImageSize,
@@ -433,6 +450,81 @@ export function PresentationCanvas({
   const [showKeymapGuide, setShowKeymapGuide] = useState(false)
   const [filmstripOpen, setFilmstripOpen] = useState(true)
   const [filmstripMounted, setFilmstripMounted] = useState(true)
+  // The style bar needs a box to style; drop out of the editor's text/command
+  // modes or when the selection disappears.
+  useEffect(() => {
+    if (
+      styleBarOpen
+      && (!selectedBox || mode === "INSERT" || mode === "COMMAND")
+    ) {
+      setStyleBarOpen(false)
+    }
+  }, [styleBarOpen, selectedBox, mode, setStyleBarOpen])
+  // Fullscreen present mode: the container requests fullscreen on entry,
+  // the slide scales to fit the viewport with letterboxing, and exiting
+  // fullscreen (browser Esc or a window manager shortcut) exits present
+  // mode via fullscreenchange.
+  const presentContainerRef = useRef<HTMLDivElement>(null)
+  const [presentScale, setPresentScale] = useState(1)
+  const [presentCounterVisible, setPresentCounterVisible] = useState(true)
+  const presentCounterTimer = useRef<number | null>(null)
+  const showPresentCounter = useCallback(() => {
+    setPresentCounterVisible(true)
+    if (presentCounterTimer.current !== null) {
+      window.clearTimeout(presentCounterTimer.current)
+    }
+    presentCounterTimer.current = window.setTimeout(() => {
+      setPresentCounterVisible(false)
+    }, 3000)
+  }, [])
+  useEffect(() => {
+    if (!isPresenting) return
+    const el = presentContainerRef.current
+    if (!el) return
+    if (!document.fullscreenElement) {
+      void el.requestFullscreen().catch(() => {})
+    }
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) setIsPresenting(false)
+    }
+    document.addEventListener("fullscreenchange", onFullscreenChange)
+    const updateScale = () => {
+      setPresentScale(
+        Math.min(
+          el.clientWidth / LOGICAL_WIDTH,
+          el.clientHeight / LOGICAL_HEIGHT,
+        ),
+      )
+    }
+    updateScale()
+    const observer = new ResizeObserver(updateScale)
+    observer.observe(el)
+    showPresentCounter()
+    return () => {
+      document.removeEventListener("fullscreenchange", onFullscreenChange)
+      observer.disconnect()
+      if (presentCounterTimer.current !== null) {
+        window.clearTimeout(presentCounterTimer.current)
+        presentCounterTimer.current = null
+      }
+      if (document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => {})
+      }
+    }
+  }, [isPresenting, showPresentCounter, setIsPresenting])
+  // The counter reappears on every slide change, then fades again.
+  useEffect(() => {
+    if (!isPresenting || activeSlideIndex < 0) return
+    showPresentCounter()
+  }, [activeSlideIndex, isPresenting, showPresentCounter])
+  // Mouse movement also re-reveals it (window-level so the whole stage
+  // counts, matching the editor's window-attached drag handlers).
+  useEffect(() => {
+    if (!isPresenting) return
+    const onMove = () => showPresentCounter()
+    window.addEventListener("mousemove", onMove)
+    return () => window.removeEventListener("mousemove", onMove)
+  }, [isPresenting, showPresentCounter])
   const [filmstripInitial, setFilmstripInitial] = useState(false)
   const [filmstripAnimating, setFilmstripAnimating] = useState(false)
   const filmstripPanelRef = useRef<PanelImperativeHandle | null>(null)
@@ -443,6 +535,8 @@ export function PresentationCanvas({
     x: number
     w: number
     h: number
+    /** Normal-mode block: explicit top (glyph band), overriding the CSS-centered position. */
+    top?: number
   } | null>(null)
   useLayoutEffect(() => {
     if (mode !== "COMMAND") return
@@ -451,7 +545,8 @@ export function PresentationCanvas({
     const cs = window.getComputedStyle(el)
     const ctx = document.createElement("canvas").getContext("2d")
     if (!ctx) return
-    ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+    const font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+    ctx.font = font
     const cur = Math.min(commandCursor, commandBuffer.length)
     const colonWidth = ctx.measureText(":").width
     const x = colonWidth + ctx.measureText(commandBuffer.slice(0, cur)).width
@@ -460,6 +555,29 @@ export function PresentationCanvas({
     const w = isInsert ? 2 : Math.max(ctx.measureText(ch).width, 4)
     const h =
       Number.parseFloat(cs.lineHeight) || Number.parseFloat(cs.fontSize) * 1.15
+    // Normal-mode block: cover the font's measured glyph band (ascender ink
+    // to descender ink around the baseline) — the same rule as the canvas
+    // box cursor — instead of centering the full line box, which Geist
+    // Mono's asymmetric content box pushed off the glyphs. The span is a
+    // block whose height is the line box; the baseline sits at
+    // half-leading + fontAscent from its top.
+    let top: number | undefined
+    if (!isInsert) {
+      const band = getFontInkBand(font)
+      if (band) {
+        const spanHeight = el.offsetHeight || h
+        const baseline =
+          (spanHeight - (band.ascent + band.descent)) / 2 + band.ascent
+        top = baseline - band.inkAbove
+        setCmdCaretBox({
+          x,
+          w,
+          h: band.inkAbove + band.inkBelow,
+          top,
+        })
+        return
+      }
+    }
     setCmdCaretBox({ x, w, h })
   }, [mode, commandCursor, commandBuffer, commandVimMode, commandVisual])
   const filmstripSize = useRef(20)
@@ -583,6 +701,10 @@ export function PresentationCanvas({
         : TEXT_CHEATSHEET
       : null)
   const activeAlign: TextAlign = selectedTextBox?.align ?? "left"
+  const styleActionContext: StyleActionContext = useMemo(
+    () => ({ updateBox, setImageSize }),
+    [updateBox, setImageSize],
+  )
   return (
     <>
       <UnsavedChangesDialog
@@ -592,7 +714,7 @@ export function PresentationCanvas({
         onCancel={handleCancelLeave}
       />
       <MirrorContext.Provider value={mirrorResolution}>
-        <main className="h-[85dvh] w-full text-foreground print:hidden">
+        <main className="relative h-[85dvh] w-full text-foreground print:hidden">
           <style>{`
         @media print {
           @page {
@@ -938,7 +1060,7 @@ export function PresentationCanvas({
                   <div className="flex items-center gap-2">
                     <div
                       className="flex items-center text-xs gap-1.5 rounded border border-border bg-muted/40 px-2 py-0.5 text-muted-foreground"
-                      title="Slide background (:bg <css-color>)"
+                      title="Slide background (:bg <css-color|1-15>)"
                     >
                       <span className="uppercase">Bg</span>
                       <span
@@ -1148,6 +1270,14 @@ export function PresentationCanvas({
                               left: cmdCaretBox.x,
                               width: cmdCaretBox.w,
                               height: cmdCaretBox.h,
+                              // The block caret is positioned on the font's
+                              // glyph band; drop the CSS centering transform.
+                              ...(cmdCaretBox.top !== undefined
+                                ? {
+                                    top: cmdCaretBox.top,
+                                    transform: "none",
+                                  }
+                                : {}),
                             }}
                           />
                         )}
@@ -1231,6 +1361,14 @@ export function PresentationCanvas({
               </div>
             </ResizablePanel>
           </ResizablePanelGroup>
+          {styleBarOpen && selectedBox && (
+            <StyleBar
+              box={selectedBox}
+              ctx={styleActionContext}
+              overFilmstrip={filmstripOpen}
+              onClose={() => setStyleBarOpen(false)}
+            />
+          )}
         </main>
         <div className="hidden print:block">
           {slides.map((slide, idx) => {
@@ -1259,17 +1397,22 @@ export function PresentationCanvas({
           })}
         </div>
         {isPresenting && currentSlide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-popover p-6 print:hidden">
+          <div
+            ref={presentContainerRef}
+            className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-popover print:hidden"
+          >
             <div
               style={{
                 width: LOGICAL_WIDTH,
                 height: LOGICAL_HEIGHT,
+                transform: `scale(${presentScale})`,
+                transformOrigin: "center center",
                 ...(currentSlide.background
                   ? { backgroundColor: currentSlide.background }
                   : {}),
               }}
               className={cn(
-                "relative overflow-hidden rounded-md border border-border text-foreground shadow-2xl scale-110",
+                "relative shrink-0 overflow-hidden text-foreground",
                 !currentSlide.background && "bg-background",
               )}
             >
@@ -1277,7 +1420,12 @@ export function PresentationCanvas({
                 <StaticSlideBox key={box.id} box={box} />
               ))}
             </div>
-            <p className="fixed bottom-4 right-6 rounded-md border border-border bg-secondary/80 px-3 py-1.5 text-xs text-secondary-foreground">
+            <p
+              className={cn(
+                "fixed bottom-4 right-6 rounded-md border border-border bg-secondary/80 px-3 py-1.5 text-xs text-secondary-foreground transition-opacity duration-500",
+                presentCounterVisible ? "opacity-100" : "opacity-0",
+              )}
+            >
               {activeSlideIndex + 1} / {slides.length}
             </p>
           </div>
@@ -1294,23 +1442,23 @@ interface WhichKeyPopupProps {
 function WhichKeyPopup({ whichKey, isPinned, onClose }: WhichKeyPopupProps) {
   return (
     <div className="animate-vim-whichkey border pointer-events-auto absolute bottom-12 right-4 z-30 w-full max-w-lg rounded-md bg-sidebar p-3 text-xs text-popover-foreground">
-      <div className="mb-2 flex items-center justify-between border-b border-border pb-1.5">
-        <span className="font-semibold text-primary">{whichKey.title}</span>
-        {isPinned && (
-          <Button onClick={onClose} variant="secondary" size={"xs"}>
-            Close
-          </Button>
-        )}
-      </div>
+      <PopupHeader
+        title={whichKey.title}
+        trailing={
+          isPinned && (
+            <Button onClick={onClose} variant="secondary" size={"xs"}>
+              Close
+            </Button>
+          )
+        }
+      />
       <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
         {whichKey.bindings.map((binding) => (
           <div
             key={binding.key}
             className="flex items-baseline justify-between gap-2 truncate py-0.5"
           >
-            <kbd className="shrink-0 rounded border border-border bg-muted px-1.5 py-0.5 text-xs font-semibold text-foreground">
-              {binding.key}
-            </kbd>
+            <KeyCap>{binding.key}</KeyCap>
             <span className="truncate text-xs text-muted-foreground">
               {binding.label}
             </span>
@@ -1501,17 +1649,40 @@ function FreeFormTextBox({
           scale > 0
             ? (rect.left - parentRect.left) / scale
             : targetEl.offsetLeft
-        const top =
+        const rectTopLocal =
           scale > 0 ? (rect.top - parentRect.top) / scale : targetEl.offsetTop
         const measuredWidth =
           scale > 0 ? rect.width / scale : targetEl.offsetWidth
         const measuredHeight =
           scale > 0 ? rect.height / scale : targetEl.offsetHeight
+        // Normal-mode block cursor: cover the font's measured glyph band
+        // (ascender ink to descender ink around the baseline) instead of
+        // the char span's content box — Geist's content box is asymmetric,
+        // which left a large gap above the glyphs. The inline rect's top
+        // sits `fontAscent` above the baseline; any extra rect height is
+        // symmetric half-leading (inline-block newline/end caps), so the
+        // baseline is recovered without magic offsets.
+        let top = rectTopLocal
+        let height = measuredHeight || Math.round(box.fontSize * 1.25)
+        if (!isInserting) {
+          const cs = window.getComputedStyle(targetEl)
+          const band = getFontInkBand(
+            `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`,
+          )
+          if (band) {
+            const baseline =
+              rectTopLocal
+              + (measuredHeight - (band.ascent + band.descent)) / 2
+              + band.ascent
+            top = baseline - band.inkAbove
+            height = band.inkAbove + band.inkBelow
+          }
+        }
         setCursorRect({
           left,
           top,
           width: Math.max(measuredWidth, Math.round(box.fontSize * 0.35)),
-          height: measuredHeight || Math.round(box.fontSize * 1.25),
+          height,
           visible: true,
         })
       }
