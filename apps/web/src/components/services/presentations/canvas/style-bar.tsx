@@ -220,86 +220,96 @@ export function StyleBar({ box, ctx, overFilmstrip, onClose }: StyleBarProps) {
   return (
     <>
       {/* Transparent click-catcher: click-outside still dismisses; the
-          dim+blur backdrop treatment lives on the popover panel itself. */}
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: invisible full-area click-catcher behind the popover; Esc is the keyboard equivalent (handled by the bar) */}
-      {/* biome-ignore lint/a11y/useKeyWithClickEvents: click-outside-to-dismiss backdrop; Esc handled by the bar and the global binding */}
+          dim+blur backdrop plate lives inside the popover wrapper below. */}
       <div aria-hidden="true" onClick={onClose} className="absolute inset-0" />
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: the popover wrapper owns keydown (Esc closes, vim keys suppressed while focus is inside); the cmdk input inside is the real focus target */}
       <div
         ref={wrapperRef}
         className={cn(
-          "animate-vim-whichkey absolute left-3 z-40 w-[min(22rem,calc(100vw-1.5rem))] text-xs",
+          "absolute left-3 z-40 w-[min(22rem,calc(100vw-1.5rem))] text-xs",
           overFilmstrip ? "bottom-3" : "bottom-14",
         )}
-        onKeyDown={(e) => {
-          // While focus is inside the bar, it owns the keyboard: Esc closes
-          // it, everything else stays out of the vim editor behind it.
-          e.stopPropagation()
-          if (e.key === "Escape") onClose()
-        }}
       >
-        <Command
-          loop
-          className="rounded-xl border border-border/60 bg-popover/85 shadow-lg backdrop-blur-xl"
+        {/* Backdrop scoped to the popover: a dim, blurred plate slightly
+            larger than the panel — visible glass over whatever sits behind
+            it, without dimming the rest of the editor. */}
+        <div
+          aria-hidden="true"
+          className="absolute -inset-3 rounded-2xl bg-black/30 backdrop-blur-xl"
+        />
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: the popover wrapper owns keydown (Esc closes, vim keys suppressed while focus is inside); the cmdk input inside is the real focus target */}
+        <div
+          className="animate-vim-whichkey relative"
+          onKeyDown={(e) => {
+            // While focus is inside the bar, it owns the keyboard: Esc closes
+            // it, everything else stays out of the vim editor behind it.
+            e.stopPropagation()
+            if (e.key === "Escape") onClose()
+          }}
         >
-          <div className="px-2 pt-2">
-            <PopupHeader
-              title="Styles"
-              trailing={
-                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <KeyCap>Esc</KeyCap>
-                  <span>closes</span>
-                </span>
-              }
+          <Command
+            loop
+            className="rounded-xl border border-border/60 bg-popover/60 shadow-lg backdrop-blur-xl"
+          >
+            <div className="px-2 pt-2">
+              <PopupHeader
+                title="Styles"
+                trailing={
+                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <KeyCap>Esc</KeyCap>
+                    <span>closes</span>
+                  </span>
+                }
+              />
+            </div>
+            <CommandInput
+              autoFocus
+              placeholder="Filter styles…"
+              className="h-7 text-xs"
             />
-          </div>
-          <CommandInput
-            autoFocus
-            placeholder="Filter styles…"
-            className="h-7 text-xs"
-          />
-          <CommandList className="max-h-56 text-xs">
-            <CommandEmpty>No matching styles.</CommandEmpty>
-            {groups.map(([group, groupActions]) => (
-              <CommandGroup key={group} heading={group}>
-                {groupActions.map((action) => (
-                  <CommandItem
-                    key={action.id}
-                    value={action.value}
-                    keywords={action.keywords}
-                    data-checked={action.active ? "true" : undefined}
-                    className={cn(
-                      action.active && "bg-secondary text-secondary-foreground",
-                    )}
-                    onSelect={() => {
-                      action.run()
-                      refocusInput()
-                    }}
-                  >
-                    {action.swatchClass ? (
-                      <span
-                        className={cn(
-                          "h-3.5 w-3.5 shrink-0 rounded-sm border border-border",
-                          action.swatchClass,
-                          action.active
-                            && "ring-2 ring-primary ring-offset-1 ring-offset-popover",
-                        )}
-                      />
-                    ) : (
-                      (action.icon ?? null)
-                    )}
-                    <span className="truncate">{action.label}</span>
-                    {action.hint && (
-                      <span className="ml-auto font-mono text-[10px] text-muted-foreground">
-                        {action.hint}
-                      </span>
-                    )}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            ))}
-          </CommandList>
-        </Command>
+            <CommandList className="max-h-56 text-xs">
+              <CommandEmpty>No matching styles.</CommandEmpty>
+              {groups.map(([group, groupActions]) => (
+                <CommandGroup key={group} heading={group}>
+                  {groupActions.map((action) => (
+                    <CommandItem
+                      key={action.id}
+                      value={action.value}
+                      keywords={action.keywords}
+                      data-checked={action.active ? "true" : undefined}
+                      className={cn(
+                        action.active
+                          && "bg-secondary text-secondary-foreground",
+                      )}
+                      onSelect={() => {
+                        action.run()
+                        refocusInput()
+                      }}
+                    >
+                      {action.swatchClass ? (
+                        <span
+                          className={cn(
+                            "h-3.5 w-3.5 shrink-0 rounded-sm border border-border",
+                            action.swatchClass,
+                            action.active
+                              && "ring-2 ring-primary ring-offset-1 ring-offset-popover",
+                          )}
+                        />
+                      ) : (
+                        (action.icon ?? null)
+                      )}
+                      <span className="truncate">{action.label}</span>
+                      {action.hint && (
+                        <span className="ml-auto font-mono text-[10px] text-muted-foreground">
+                          {action.hint}
+                        </span>
+                      )}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              ))}
+            </CommandList>
+          </Command>
+        </div>
       </div>
     </>
   )
