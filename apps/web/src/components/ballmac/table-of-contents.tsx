@@ -104,9 +104,7 @@ function TableOfContents({
       className={cn("text-sm", className)}
       {...props}
     >
-      <p className="mb-3 text-xs font-semibold tracking-wide text-foreground uppercase">
-        {title}
-      </p>
+      <p className="mb-3 text-xs font-medium text-foreground">{title}</p>
       <ul className="relative grid gap-0.5 border-s border-border">
         {items.map((item) => {
           const isActive = item.id === active

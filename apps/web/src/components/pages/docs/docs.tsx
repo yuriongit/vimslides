@@ -180,7 +180,10 @@ function BlockRenderer({ blocks }: { blocks: DocBlock[] }) {
                     to={item.to}
                     className="group block focus:outline-none"
                   >
-                    <Card className="h-full transition-colors group-hover:border-primary/60 group-hover:bg-muted/40">
+                    <Card
+                      size="sm"
+                      className="h-full transition-colors group-hover:border-primary/60 group-hover:bg-muted/40"
+                    >
                       <CardHeader>
                         <div className="flex items-center justify-between gap-2">
                           <CardTitle className="text-sm group-hover:text-primary">
@@ -305,7 +308,7 @@ export function DocsView({ slug }: { slug?: string }) {
     }
   }, [checkScroll])
   return (
-    <div className="mx-auto min-h-full overflow-hidden overflow-y-auto flex w-full max-w-7xl justify-center gap-10 py-8">
+    <div className="mx-auto min-h-full overflow-hidden overflow-y-auto flex w-full justify-center gap-10 py-8">
       <article className="flex min-h-0 min-w-0 max-h-[min(53rem,calc(100svh-8rem))] w-full max-w-6xl flex-1 flex-col gap-8 rounded-2xl border bg-card p-8">
         <Breadcrumb>
           <BreadcrumbList>
@@ -332,7 +335,7 @@ export function DocsView({ slug }: { slug?: string }) {
               {page.badge}
             </Badge>
           )}
-          <h1 className="scroll-m-20 text-3xl font-bold tracking-tight text-foreground">
+          <h1 className="scroll-m-20 font-special text-3xl font-semibold tracking-[-0.045em] text-primary">
             {page.title}
           </h1>
           <p className="text-base leading-relaxed text-muted-foreground">
@@ -343,7 +346,7 @@ export function DocsView({ slug }: { slug?: string }) {
         <div
           ref={scrollRef}
           onScroll={checkScroll}
-          className="min-h-0 flex-1 space-y-10 scrollbar-none overflow-hidden overflow-y-auto"
+          className="min-h-0 flex-1 space-y-10 scrollbar-none overflow-hidden overflow-y-auto px-1"
         >
           {page.sections.map((sec) => (
             <section
